@@ -49,12 +49,38 @@ jobs:
     steps:
       - name: Desplegar en servidor
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          # Variables de entorno de producción administradas como secrets de
+          # GitHub (Settings → Secrets → Actions). Se escriben en el .env del
+          # servidor en cada despliegue; las que no estén definidas no se
+          # tocan (el .env conserva su valor actual).
+          POSTGRES_HOST: ${{ secrets.POSTGRES_HOST }}
+          POSTGRES_PORT: ${{ secrets.POSTGRES_PORT }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          QUOTES_EMAIL_FROM: ${{ secrets.QUOTES_EMAIL_FROM }}
+          QUOTES_EMAIL_REPLY_TO: ${{ secrets.QUOTES_EMAIL_REPLY_TO }}
+          QUOTES_EMAIL_BCC: ${{ secrets.QUOTES_EMAIL_BCC }}
         with:
           host: ${{ secrets.RAG_SSH_HOST }}
           username: ${{ secrets.RAG_SSH_USER }}
           key: ${{ secrets.RAG_DEPLOY_SSH_KEY }}
+          envs: POSTGRES_HOST,POSTGRES_PORT,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,RESEND_API_KEY,QUOTES_EMAIL_FROM,QUOTES_EMAIL_REPLY_TO,QUOTES_EMAIL_BCC
           script: |
-            cd ${{ secrets.RAG_DEPLOY_PATH }} && git pull && docker compose pull && docker compose up -d
+            cd ${{ secrets.RAG_DEPLOY_PATH }} && git pull
+            # Escribe en .env cada secret definido (reemplaza la línea si existe).
+            touch .env && chmod 600 .env
+            for k in POSTGRES_HOST POSTGRES_PORT POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB RESEND_API_KEY QUOTES_EMAIL_FROM QUOTES_EMAIL_REPLY_TO QUOTES_EMAIL_BCC; do
+              v=$(printenv "$k" || true)
+              [ -z "$v" ] && continue
+              # docker compose interpola $ dentro de .env: se escapa como $$
+              v=$(printf '%s' "$v" | sed 's/\$/$$/g')
+              tmp=$(mktemp) && grep -v "^$k=" .env > "$tmp" || true
+              printf '%s=%s\n' "$k" "$v" >> "$tmp" && mv "$tmp" .env && chmod 600 .env
+            done
+            docker compose pull && docker compose up -d
             # Libera disco en cada despliegue: imágenes que quedaron sin
             # etiqueta tras el pull y caché de build. No toca volúmenes.
             docker image prune -f && docker builder prune -af
