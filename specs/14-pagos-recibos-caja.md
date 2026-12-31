@@ -76,10 +76,31 @@ el resto del usuario).
 | GET | `/cotizaciones/:id/pagos` | Resumen + pagos (más recientes primero) con recibos. |
 | POST | `/cotizaciones/:id/pagos/enlace` | `{ monto, descripcion? }`. `monto` entero dentro de [min, max] de Bold y ≤ saldo. Descripción por defecto `Cotización N.º 007 — <cliente>`, recortada a 100 caracteres (límite de Bold: 2–100). Queda `pendiente` con `expires_at`. 503 si falta `BOLD_API_KEY`; 502 si Bold falla (no se guarda nada). |
 | POST | `/cotizaciones/:id/pagos/manual` | `{ monto, metodo: efectivo\|transferencia\|otro, referencia?, descripcion?, fecha? }`. Fecha `YYYY-MM-DD` no futura (por defecto hoy en Colombia; se guarda a mediodía de Bogotá). Nace `pagado` y emite su recibo. |
-| POST | `/pagos/:id/verificar` | Consulta a Bold. Idempotente: si ya está `pagado` no consulta ni crea otro recibo (lo emite si faltara). Concurrencia: el cambio de estado es condicional (`WHERE estado IN …`) y `pago_id` único en recibos. |
+| POST | `/pagos/:id/verificar` | Consulta a Bold. Idempotente: si ya está `pagado` no consulta ni crea otro recibo (lo emite si faltara). Concurrencia: el cambio de estado es condicional (`WHERE estado IN …`) y `pago_id` único en recibos. Si ESTA llamada pasa el pago a `pagado`, **envía el recibo automáticamente** al cliente (ver abajo). |
 | POST | `/pagos/:id/anular` | **Solo admin** (`@Roles('admin')`). |
 | GET | `/recibos/:id/pdf` | Descarga `Recibo-012.pdf`. |
 | POST | `/recibos/:id/enviar` | `{ to?, cc?, incluirCalendario? }`; por defecto al email del cliente. Con `incluirCalendario` adjunta el `.ics` del itinerario (spec 16; el frontend la marca por defecto). Adjunta el PDF; registra `enviado_at`/`enviado_a`. Si el PDF o el email fallan no se marca enviado. |
+
+### Envío automático al verificar (2026-12-31)
+
+Cuando "Verificar pago" es la llamada que pasa el pago de pendiente/vencido a
+`pagado` (el cambio de estado condicional), el recibo se envía al email del
+cliente con el PDF y el `.ics` (si hay líneas con fecha), con la misma lógica
+que el webhook (`PagosService.enviarReciboAutomatico`, spec 17), pero de forma
+síncrona:
+
+- Sin email del cliente → no se envía; el recibo queda "sin enviar".
+- Fallo de Resend → el pago sigue `pagado` y el recibo sin `enviado_at`; la
+  petición no falla.
+- Nunca se reenvía un recibo que ya tiene `enviado_at`.
+- Verificación repetida (ya estaba `pagado`), Bold sin `PAID`, vencido o
+  confirmado por otro proceso → no se envía nada.
+
+La respuesta conserva su forma y, solo en ese caso, agrega
+`reciboEnviado: boolean` y `envioRecibo` (motivo legible: `"enviado a x@y.com"`,
+`"el cliente no tiene email"`, `"no se pudo enviar: …"`, `"ya se había enviado
+a …"`, `"el recibo está anulado"`). El panel lo muestra en el mensaje de estado
+tras "Verificar pago". Los pagos **manuales** siguen sin envío automático.
 
 `GET /cotizaciones` (listado) agrega `pagado` y `saldo` por cotización.
 

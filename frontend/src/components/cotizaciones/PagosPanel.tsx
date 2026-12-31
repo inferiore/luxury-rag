@@ -27,6 +27,7 @@ import {
   ETIQUETA_METODO,
   hayEnlacesPendientes,
   hoyColombia,
+  mensajeVerificacion,
   mensajeWhatsAppPago,
   montoSugerido,
   nuevoEnvioRecibo,
@@ -133,16 +134,7 @@ export function PagosPanel(props: Props) {
 
   const verificar = useMutation({
     mutationFn: verificarPago,
-    onSuccess: (estado, pagoId) => {
-      const pago = estado.pagos.find((p) => p.id === pagoId);
-      const msg =
-        pago?.estado === 'pagado'
-          ? `Pago confirmado por Bold. Recibo N.º ${pago.recibo?.numero ?? ''} generado.`
-          : pago?.estado === 'vencido'
-            ? 'El enlace venció sin pago.'
-            : `Bold aún no reporta el pago (${estado.estadoBold ?? 'pendiente'}).`;
-      aplicar(estado, msg);
-    },
+    onSuccess: (estado, pagoId) => aplicar(estado, mensajeVerificacion(estado, pagoId)),
     onError: onError('No se pudo verificar el pago.'),
   });
 

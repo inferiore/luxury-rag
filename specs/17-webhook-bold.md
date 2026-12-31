@@ -20,7 +20,7 @@ recibo de caja y **se lo envía al cliente** por email.
 | Idempotencia | Se deduplica por el `id` del evento (columna única). Cambio de estado condicional + `pago_id` único en recibos (spec 14). Nunca se reenvía un recibo con `enviado_at`. |
 | Respuesta | 200 en cuanto la firma es válida y el evento queda registrado. La reconsulta, el recibo y el email siguen **en segundo plano** (Bold exige respuesta en ≤ 2 s). |
 | Envío automático | Solo cuando la notificación es la que pasa el pago a `pagado`: al email del cliente, PDF + `.ics` (si hay líneas con fecha). |
-| Verificar pago (manual) | No cambia: confirma y emite el recibo, pero **no** lo envía. |
+| Verificar pago (manual) | Desde el 2026-12-31 también envía el recibo automáticamente cuando esa verificación pasa el pago a `pagado` (mismas reglas, síncrono; ver spec 14 «Envío automático al verificar»). Los pagos manuales no envían. |
 
 ## Firma (confirmada en https://developers.bold.co/webhook)
 

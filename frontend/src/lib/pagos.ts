@@ -187,3 +187,17 @@ export function badgeResultadoBold(evento: Pick<EventoBoldDto, 'resultado' | 'fi
   if (evento.resultado === 'procesado') return 'badge-success';
   return 'badge-info';
 }
+
+/** Mensaje de estado tras "Verificar pago", con el resultado del envío automático del recibo. */
+export function mensajeVerificacion(estado: PagosCotizacionDto, pagoId: string): string {
+  const pago = estado.pagos.find((p) => p.id === pagoId);
+  if (pago?.estado === 'pagado') {
+    const base = `Pago confirmado por Bold. Recibo N.º ${pago.recibo?.numero ?? ''} generado.`;
+    if (estado.envioRecibo === undefined) return base;
+    return estado.reciboEnviado
+      ? `${base} Recibo ${estado.envioRecibo}.`
+      : `${base} Recibo sin enviar: ${estado.envioRecibo}.`;
+  }
+  if (pago?.estado === 'vencido') return 'El enlace venció sin pago.';
+  return `Bold aún no reporta el pago (${estado.estadoBold ?? 'pendiente'}).`;
+}

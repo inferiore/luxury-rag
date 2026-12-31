@@ -10,6 +10,7 @@ import {
   enlaceExpirado,
   hoyColombia,
   indicadorPago,
+  mensajeVerificacion,
   mensajeWhatsAppPago,
   montoSugerido,
   nuevoEnvioRecibo,
@@ -165,5 +166,41 @@ describe('spec 17: webhook de Bold', () => {
     expect(badgeResultadoBold({ resultado: 'error', firmaValida: true })).toBe('badge-error');
     expect(badgeResultadoBold({ resultado: 'ignorado', firmaValida: false })).toBe('badge-error');
     expect(badgeResultadoBold({ resultado: 'ignorado', firmaValida: true })).toBe('badge-info');
+  });
+});
+
+describe('mensajeVerificacion (envío automático al verificar)', () => {
+  const resumen = { total: 1, pagado: 0, saldo: 1 };
+  const pagado = { id: 'p1', estado: 'pagado', recibo: { numero: 4 } } as PagoDto;
+  const data = (pago: PagoDto, extra: Partial<PagosCotizacionDto> = {}) =>
+    ({ cotizacionId: 'q1', resumen, pagos: [pago], ...extra }) as PagosCotizacionDto;
+
+  it('pagado y enviado', () => {
+    expect(
+      mensajeVerificacion(data(pagado, { reciboEnviado: true, envioRecibo: 'enviado a a@x.com' }), 'p1'),
+    ).toBe('Pago confirmado por Bold. Recibo N.º 4 generado. Recibo enviado a a@x.com.');
+  });
+
+  it('pagado sin enviar muestra el motivo', () => {
+    expect(
+      mensajeVerificacion(data(pagado, { reciboEnviado: false, envioRecibo: 'el cliente no tiene email' }), 'p1'),
+    ).toBe('Pago confirmado por Bold. Recibo N.º 4 generado. Recibo sin enviar: el cliente no tiene email.');
+    expect(
+      mensajeVerificacion(data(pagado, { reciboEnviado: false, envioRecibo: 'no se pudo enviar: Resend 500' }), 'p1'),
+    ).toContain('Recibo sin enviar: no se pudo enviar: Resend 500.');
+  });
+
+  it('pagado sin información de envío (verificación repetida) no la menciona', () => {
+    expect(mensajeVerificacion(data(pagado), 'p1')).toBe('Pago confirmado por Bold. Recibo N.º 4 generado.');
+  });
+
+  it('vencido y pendiente', () => {
+    expect(mensajeVerificacion(data({ ...pagado, estado: 'vencido' }), 'p1')).toBe('El enlace venció sin pago.');
+    expect(mensajeVerificacion(data({ ...pagado, estado: 'pendiente' }, { estadoBold: 'ACTIVE' }), 'p1')).toBe(
+      'Bold aún no reporta el pago (ACTIVE).',
+    );
+    expect(mensajeVerificacion(data({ ...pagado, estado: 'pendiente' }), 'p1')).toBe(
+      'Bold aún no reporta el pago (pendiente).',
+    );
   });
 });

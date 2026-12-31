@@ -77,6 +77,13 @@ export interface PagosCotizacion {
   pagos: PagoPublico[];
   /** Solo tras verificar: estado que reportó Bold (ACTIVE, PAID…). */
   estadoBold?: string;
+  /**
+   * Solo cuando ESTA verificación confirmó el pago: si el recibo quedó
+   * enviado al cliente y el motivo legible ("enviado a x@y.com", "el
+   * cliente no tiene email", "no se pudo enviar: …").
+   */
+  reciboEnviado?: boolean;
+  envioRecibo?: string;
 }
 
 /** Resultado de reconsultar a Bold (verificar y webhook). */
@@ -104,6 +111,34 @@ export interface ConfirmacionWebhook {
   /** El recibo ya tenía `enviado_at` antes de esta notificación. */
   reciboEnviado: boolean;
   envio: EnvioAutomatico | null;
+}
+
+/** Traduce el resultado del envío automático a `reciboEnviado` + motivo legible. */
+export function describirEnvioAutomatico(envio: EnvioAutomatico): {
+  reciboEnviado: boolean;
+  envioRecibo: string;
+} {
+  switch (envio.estado) {
+    case 'enviado':
+      return { reciboEnviado: true, envioRecibo: `enviado a ${envio.detalle}` };
+    case 'ya-enviado':
+      return {
+        reciboEnviado: true,
+        envioRecibo: `ya se había enviado a ${envio.detalle ?? 'el cliente'}`,
+      };
+    case 'sin-email':
+      return {
+        reciboEnviado: false,
+        envioRecibo: 'el cliente no tiene email',
+      };
+    case 'anulado':
+      return { reciboEnviado: false, envioRecibo: 'el recibo está anulado' };
+    case 'error':
+      return {
+        reciboEnviado: false,
+        envioRecibo: `no se pudo enviar: ${envio.detalle ?? 'error desconocido'}`,
+      };
+  }
 }
 
 export function toReciboPublico(r: ReciboCaja): ReciboPublico {
@@ -248,14 +283,28 @@ export class PagosService {
    * Consulta a Bold el estado del enlace. PAID → `pagado` + recibo;
    * EXPIRED → `vencido`. Idempotente: un pago ya `pagado` no vuelve a
    * consultar a Bold ni crea otro recibo (solo lo emite si faltara).
-   * No envía el recibo: eso lo hace el usuario (o el webhook, spec 17).
+   * Si ESTA llamada es la que pasa el pago a `pagado`, envía el recibo al
+   * cliente igual que el webhook (spec 17), de forma síncrona, y la
+   * respuesta trae `reciboEnviado` + `envioRecibo`. Una verificación
+   * repetida no envía nada.
    */
   async verificar(pagoId: string): Promise<PagosCotizacion> {
     const pago = await this.findPago(pagoId);
     const cotizacion = await this.cotizaciones.findById(pago.cotizacionId);
     const r = await this.sincronizarConBold(pago, cotizacion);
+    const envio =
+      r.confirmado && r.recibo
+        ? describirEnvioAutomatico(
+            await this.enviarReciboAutomatico(r.recibo.id),
+          )
+        : null;
+    // El estado se lee después del envío para reflejar `enviado_at`.
     const estado = await this.estadoDe(cotizacion);
-    return r.estadoBold ? { ...estado, estadoBold: r.estadoBold } : estado;
+    return {
+      ...estado,
+      ...(r.estadoBold ? { estadoBold: r.estadoBold } : {}),
+      ...(envio ?? {}),
+    };
   }
 
   /**
@@ -341,7 +390,8 @@ export class PagosService {
   }
 
   /**
-   * Envío automático tras confirmar un pago por webhook (spec 17): al email
+   * Envío automático tras confirmar un pago por webhook (spec 17) o por
+   * "Verificar pago" (spec 14): al email
    * del cliente, con el PDF y el .ics (si hay líneas con fecha). Nunca
    * reenvía un recibo que ya tiene `enviado_at` y nunca lanza: el resultado
    * queda en el registro del evento.

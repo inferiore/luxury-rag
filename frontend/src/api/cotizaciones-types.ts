@@ -221,6 +221,10 @@ export interface PagosCotizacionDto {
   pagos: PagoDto[];
   /** Solo tras verificar un enlace: estado reportado por Bold. */
   estadoBold?: string;
+  /** Solo si ESTA verificación confirmó el pago: resultado del envío automático del recibo. */
+  reciboEnviado?: boolean;
+  /** Motivo legible: "enviado a x@y.com", "el cliente no tiene email", "no se pudo enviar: …". */
+  envioRecibo?: string;
 }
 
 /** Spec 17: notificación recibida en el webhook de Bold (solo admin). */

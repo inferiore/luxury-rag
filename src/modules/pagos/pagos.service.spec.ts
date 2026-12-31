@@ -12,7 +12,11 @@ import type { Usuario } from '../usuarios/entities/usuario.entity';
 import type { CotizacionPago } from './entities/cotizacion-pago.entity';
 import type { ReciboCaja } from './entities/recibo-caja.entity';
 import type { PagosRepository } from './pagos.repository';
-import { PagosService, toPagoPublico } from './pagos.service';
+import {
+  describirEnvioAutomatico,
+  PagosService,
+  toPagoPublico,
+} from './pagos.service';
 import type { ReciboPdfService } from './recibo/recibo-pdf.service';
 
 const COT_ID = 'q1';
@@ -416,21 +420,130 @@ describe('PagosService', () => {
       expect(repo.createRecibo).not.toHaveBeenCalled();
       expect(estado.estadoBold).toBe('PAID');
     });
+  });
 
-    it('verificar nunca envía el recibo automáticamente', async () => {
-      bold.getPaymentLinkStatus.mockResolvedValue({
-        status: 'PAID',
-        transactionId: null,
-        paymentMethod: null,
-        total: null,
-      });
-      repo.findPagoById
-        .mockResolvedValueOnce(pago())
-        .mockResolvedValueOnce(pago({ estado: 'pagado' }));
-      await service.verificar('p1');
-      expect(repo.createRecibo).toHaveBeenCalled();
-      expect(mailer.send).not.toHaveBeenCalled();
+  describe('verificar — envío automático del recibo', () => {
+    const PAID = {
+      status: 'PAID',
+      transactionId: 'TX_1',
+      paymentMethod: 'PSE',
+      total: 400_000,
+    };
+
+    beforeEach(() => {
+      bold.getPaymentLinkStatus.mockResolvedValue(PAID);
+      repo.findPagoById.mockResolvedValueOnce(pago()).mockResolvedValueOnce(
+        pago({
+          estado: 'pagado',
+          pagadoAt: new Date('2026-12-31T15:00:00Z'),
+        }),
+      );
+      repo.findReciboById.mockResolvedValue(
+        recibo({ id: 'r9', numero: 4, enviadoAt: null }),
+      );
     });
+
+    it('PAID confirmado → envía el recibo al cliente con PDF y .ics', async () => {
+      cotizaciones.findById.mockResolvedValue(
+        cotizacion({
+          items: [
+            { orden: 0, nombre: 'City Tour', fechaServicio: '2027-01-10' },
+          ] as Cotizacion['items'],
+        }),
+      );
+      const estado = await service.verificar('p1');
+      const msg = mailer.send.mock.calls[0][0];
+      expect(msg.to).toBe('ana@example.com');
+      expect(msg.attachments).toHaveLength(2);
+      expect(repo.markReciboSent).toHaveBeenCalledWith(
+        'r9',
+        'ana@example.com',
+        expect.any(Date),
+      );
+      expect(estado).toMatchObject({
+        estadoBold: 'PAID',
+        reciboEnviado: true,
+        envioRecibo: 'enviado a ana@example.com',
+      });
+    });
+
+    it('el estado se lee después del envío (refleja enviado_at)', async () => {
+      await service.verificar('p1');
+      const ordenEnvio = repo.markReciboSent.mock.invocationCallOrder[0];
+      const lecturas = repo.findByCotizacion.mock.invocationCallOrder;
+      expect(lecturas[lecturas.length - 1]).toBeGreaterThan(ordenEnvio);
+    });
+
+    it('cliente sin email → no envía, recibo sin enviar y lo indica', async () => {
+      cotizaciones.findById.mockResolvedValue(
+        cotizacion({
+          cliente: { nombresApellidos: 'Ana', email: null } as never,
+        }),
+      );
+      const estado = await service.verificar('p1');
+      expect(mailer.send).not.toHaveBeenCalled();
+      expect(repo.markReciboSent).not.toHaveBeenCalled();
+      expect(estado).toMatchObject({
+        reciboEnviado: false,
+        envioRecibo: 'el cliente no tiene email',
+      });
+    });
+
+    it('fallo de Resend → el pago sigue pagado, recibo sin enviar, sin lanzar', async () => {
+      mailer.send.mockRejectedValue(new BadGatewayException('Resend 500'));
+      const estado = await service.verificar('p1');
+      expect(repo.createRecibo).toHaveBeenCalledTimes(1);
+      expect(repo.markReciboSent).not.toHaveBeenCalled();
+      expect(estado).toMatchObject({
+        reciboEnviado: false,
+        envioRecibo: 'no se pudo enviar: Resend 500',
+      });
+    });
+
+    it('nunca reenvía un recibo que ya tiene enviado_at', async () => {
+      repo.findReciboById.mockResolvedValue(
+        recibo({
+          id: 'r9',
+          enviadoAt: new Date(),
+          enviadoA: 'ana@example.com',
+        }),
+      );
+      const estado = await service.verificar('p1');
+      expect(mailer.send).not.toHaveBeenCalled();
+      expect(estado).toMatchObject({
+        reciboEnviado: true,
+        envioRecibo: 'ya se había enviado a ana@example.com',
+      });
+    });
+
+    it('si otro proceso ya lo confirmó (cambio condicional sin efecto) no envía', async () => {
+      repo.cambiarEstado.mockResolvedValue(false);
+      const estado = await service.verificar('p1');
+      expect(mailer.send).not.toHaveBeenCalled();
+      expect(estado.reciboEnviado).toBeUndefined();
+      expect(estado.envioRecibo).toBeUndefined();
+    });
+
+    it('verificación repetida de un pago ya pagado no envía nada', async () => {
+      repo.findPagoById.mockReset();
+      repo.findPagoById.mockResolvedValue(
+        pago({ estado: 'pagado', recibo: recibo({ enviadoAt: null }) }),
+      );
+      const estado = await service.verificar('p1');
+      expect(mailer.send).not.toHaveBeenCalled();
+      expect(estado.reciboEnviado).toBeUndefined();
+    });
+
+    it.each(['ACTIVE', 'PROCESSING', 'EXPIRED'])(
+      'Bold %s → no envía nada',
+      async (status) => {
+        bold.getPaymentLinkStatus.mockResolvedValue({ ...PAID, status });
+        const estado = await service.verificar('p1');
+        expect(mailer.send).not.toHaveBeenCalled();
+        expect(estado.reciboEnviado).toBeUndefined();
+        expect(estado.estadoBold).toBe(status);
+      },
+    );
   });
 
   describe('confirmarDesdeWebhook (spec 17)', () => {
@@ -561,6 +674,43 @@ describe('PagosService', () => {
       await expect(service.confirmarDesdeWebhook('p1')).rejects.toBeInstanceOf(
         BadGatewayException,
       );
+    });
+  });
+
+  describe('describirEnvioAutomatico', () => {
+    it.each([
+      [{ estado: 'enviado', detalle: 'a@b.co' }, true, 'enviado a a@b.co'],
+      [
+        { estado: 'ya-enviado', detalle: 'a@b.co' },
+        true,
+        'ya se había enviado a a@b.co',
+      ],
+      [
+        { estado: 'ya-enviado', detalle: null },
+        true,
+        'ya se había enviado a el cliente',
+      ],
+      [
+        { estado: 'sin-email', detalle: null },
+        false,
+        'el cliente no tiene email',
+      ],
+      [{ estado: 'anulado', detalle: null }, false, 'el recibo está anulado'],
+      [
+        { estado: 'error', detalle: 'Resend 500' },
+        false,
+        'no se pudo enviar: Resend 500',
+      ],
+      [
+        { estado: 'error', detalle: null },
+        false,
+        'no se pudo enviar: error desconocido',
+      ],
+    ] as const)('%o', (envio, reciboEnviado, envioRecibo) => {
+      expect(describirEnvioAutomatico(envio)).toEqual({
+        reciboEnviado,
+        envioRecibo,
+      });
     });
   });
 
