@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -14,7 +15,11 @@ import {
   ProductosListFilters,
   ProductosRepository,
 } from './productos.repository';
+import { horarioValido } from './horario';
 import { slugify, uniqueSlug } from './slug';
+
+export const HORARIO_INVALIDO =
+  'La hora de fin debe ser posterior a la hora de inicio';
 
 /**
  * Fusiona la metadata enviada con la guardada: solo se reemplazan las claves
@@ -93,6 +98,9 @@ export class ProductosService {
    */
   async create(dto: CreateProductoDto): Promise<Producto> {
     const { slug: slugExplicito, metadata, ...campos } = dto;
+    if (!horarioValido(campos.horaInicio, campos.horaFin)) {
+      throw new BadRequestException(HORARIO_INVALIDO);
+    }
     let slug: string;
     if (slugExplicito) {
       slug = slugify(slugExplicito);
@@ -118,6 +126,8 @@ export class ProductosService {
         moneda: campos.moneda ?? 'COP',
         descripcion: campos.descripcion ?? null,
         lugarEmbarque: campos.lugarEmbarque ?? null,
+        horaInicio: campos.horaInicio ?? null,
+        horaFin: campos.horaFin ?? null,
         activo: campos.activo ?? true,
         metadata: mergeMetadata(null, metadata),
       });
@@ -135,6 +145,14 @@ export class ProductosService {
   async update(id: string, dto: UpdateProductoDto): Promise<Producto> {
     const producto = await this.findById(id);
     const { metadata, ...campos } = dto;
+    // Se valida con el horario resultante: puede cambiar solo una de las horas.
+    const inicio =
+      campos.horaInicio !== undefined ? campos.horaInicio : producto.horaInicio;
+    const fin =
+      campos.horaFin !== undefined ? campos.horaFin : producto.horaFin;
+    if (!horarioValido(inicio, fin)) {
+      throw new BadRequestException(HORARIO_INVALIDO);
+    }
     Object.assign(producto, campos);
     if (metadata !== undefined) {
       producto.metadata = mergeMetadata(producto.metadata, metadata);

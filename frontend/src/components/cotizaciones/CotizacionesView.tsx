@@ -22,6 +22,7 @@ import { CotizacionesRecientes } from './CotizacionesRecientes';
 import { LineasTable } from './LineasTable';
 import { PagosPanel } from './PagosPanel';
 import { SearchSelect } from './SearchSelect';
+import { etiquetaHorario } from '../../lib/tours';
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback;
@@ -234,7 +235,7 @@ export function CotizacionesView() {
           getKey={(p) => p.id}
           renderOption={(p) => (
             <>
-              <span>{p.nombre}</span>
+              <span>{etiquetaHorario(p)}</span>
               <small>
                 {p.destino} · {formatMoney(p.precioPublico, p.moneda)}
               </small>

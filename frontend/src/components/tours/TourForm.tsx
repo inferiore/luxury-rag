@@ -150,6 +150,26 @@ export function TourForm({ initial, destinos, readOnly, onSaved, onCancel }: Tou
                 onChange={(e) => set('lugarEmbarque', e.target.value)}
               />
             </label>
+            <label className="field-label">
+              Hora de inicio
+              <input
+                type="time"
+                value={form.horaInicio}
+                onChange={(e) => set('horaInicio', e.target.value)}
+              />
+            </label>
+            <label className="field-label">
+              Hora de fin
+              <input
+                type="time"
+                value={form.horaFin}
+                onChange={(e) => set('horaFin', e.target.value)}
+              />
+            </label>
+            <p className="panel-hint span-2 tour-horario-hint">
+              Si un tour tiene varios horarios (ej. City Tour mañana y tarde), crea un tour por horario:
+              en los buscadores se muestran como “City Tour · 8:00–12:00”.
+            </p>
             <label className="field-label span-2">
               Descripción
               <textarea

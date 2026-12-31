@@ -71,6 +71,8 @@ export interface UpdateProductoPayload {
   moneda?: string;
   descripcion?: string | null;
   lugarEmbarque?: string | null;
+  horaInicio?: string | null;
+  horaFin?: string | null;
   activo?: boolean;
   metadata?: ProductoMetadataPayload;
 }
@@ -95,6 +97,9 @@ export interface ProductoDto {
   moneda: string;
   descripcion: string | null;
   lugarEmbarque: string | null;
+  /** "HH:MM" 24 h (spec 15). */
+  horaInicio: string | null;
+  horaFin: string | null;
   activo: boolean;
   metadata: ProductoMetadata | null;
 }

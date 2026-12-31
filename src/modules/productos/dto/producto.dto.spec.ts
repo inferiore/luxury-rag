@@ -161,6 +161,30 @@ describe('UpdateProductoDto', () => {
   });
 });
 
+describe('horario en los DTOs', () => {
+  it('acepta HH:MM 24 h y convierte vacíos en null', async () => {
+    const dto = plainToInstance(UpdateProductoDto, {
+      horaInicio: '08:00',
+      horaFin: ' ',
+    });
+    expect(await validate(dto)).toHaveLength(0);
+    expect(dto).toMatchObject({ horaInicio: '08:00', horaFin: null });
+  });
+
+  it('rechaza formatos que no son HH:MM 24 h', async () => {
+    const errors = await validate(
+      plainToInstance(CreateProductoDto, {
+        nombre: 'X',
+        destino: 'Y',
+        precioPublico: 1,
+        horaInicio: '8:00',
+        horaFin: '24:00',
+      }),
+    );
+    expect(errorPaths(errors).sort()).toEqual(['horaFin', 'horaInicio']);
+  });
+});
+
 describe('ListProductosQueryDto', () => {
   it('convierte page/limit/activo y aplica defaults', async () => {
     const dto = plainToInstance(ListProductosQueryDto, {

@@ -4,7 +4,7 @@ import type { ProductoDto } from '../../api/cotizaciones-types';
 import { listDestinos, listProductosAdmin, updateProducto } from '../../api/productos';
 import { ApiError } from '../../api/types';
 import { formatMoney } from '../../lib/cotizacion';
-import { primeraImagen } from '../../lib/tours';
+import { primeraImagen, textoHorario } from '../../lib/tours';
 import { isAdmin, useAuthStore } from '../../store/authStore';
 import { TourForm } from './TourForm';
 
@@ -264,6 +264,11 @@ export function ToursView() {
                   </td>
                   <td data-label="Nombre">
                     <strong>{p.nombre}</strong>
+                    {textoHorario(p) && (
+                      <span className="badge badge-info tour-horario-badge" title="Horario">
+                        {textoHorario(p)}
+                      </span>
+                    )}
                     <small className="tour-slug-cell">{p.slug}</small>
                   </td>
                   <td data-label="Destino">{p.destino}</td>

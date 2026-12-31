@@ -3,6 +3,9 @@ import type { ProductoDto } from '../api/cotizaciones-types';
 import {
   PRICE_UNIT_DEFAULT,
   esUrlImagenValida,
+  etiquetaHorario,
+  horaCorta,
+  textoHorario,
   margenTour,
   moverItem,
   parseMonto,
@@ -25,6 +28,8 @@ const producto: ProductoDto = {
   moneda: 'COP',
   descripcion: 'Experiencia Premium',
   lugarEmbarque: null,
+  horaInicio: null,
+  horaFin: null,
   activo: true,
   metadata: {
     catalog_id: 'cartagena',
@@ -233,5 +238,48 @@ describe('primeraImagen', () => {
       'https://b',
     );
     expect(primeraImagen({ ...producto, metadata: null })).toBeNull();
+  });
+});
+
+describe('horario del tour', () => {
+  const city = { nombre: 'City Tour', horaInicio: null, horaFin: null };
+
+  it('horaCorta quita el cero a la izquierda', () => {
+    expect(horaCorta('08:00')).toBe('8:00');
+    expect(horaCorta('13:30')).toBe('13:30');
+    expect(horaCorta('00:15')).toBe('0:15');
+  });
+
+  it('etiquetaHorario: sin horas solo el nombre', () => {
+    expect(etiquetaHorario(city)).toBe('City Tour');
+    expect(textoHorario(city)).toBeNull();
+  });
+
+  it('etiquetaHorario: con inicio y fin', () => {
+    expect(etiquetaHorario({ ...city, horaInicio: '08:00', horaFin: '12:00' })).toBe(
+      'City Tour · 8:00–12:00',
+    );
+    expect(etiquetaHorario({ ...city, horaInicio: '13:00', horaFin: '17:00' })).toBe(
+      'City Tour · 13:00–17:00',
+    );
+  });
+
+  it('etiquetaHorario: solo inicio o solo fin', () => {
+    expect(etiquetaHorario({ ...city, horaInicio: '07:30' })).toBe('City Tour · desde 7:30');
+    expect(etiquetaHorario({ ...city, horaFin: '12:00' })).toBe('City Tour · hasta 12:00');
+  });
+
+  it('el formulario carga, valida y envía el horario', () => {
+    const form = tourFormInicial({ ...producto, horaInicio: '08:00', horaFin: null });
+    expect(form).toMatchObject({ horaInicio: '08:00', horaFin: '' });
+    expect(tourPayload(form)).toMatchObject({ horaInicio: '08:00', horaFin: null });
+    expect(validarTourForm({ ...form, horaFin: '07:00' })).toEqual([
+      'La hora de fin debe ser posterior a la hora de inicio.',
+    ]);
+    expect(validarTourForm({ ...form, horaInicio: '8:00', horaFin: '25:00' })).toEqual([
+      'La hora de inicio debe tener el formato HH:MM (24 h).',
+      'La hora de fin debe tener el formato HH:MM (24 h).',
+    ]);
+    expect(validarTourForm({ ...form, horaFin: '12:00' })).toEqual([]);
   });
 });

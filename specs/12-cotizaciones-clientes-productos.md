@@ -49,7 +49,9 @@ Columnas relacionales = columnas de la hoja "Servicios" del Excel:
 | Lugar de embarque | `lugar_embarque` | `embarkation.es` |
 | Lugar | `destino` | `destinations[].name` |
 
-Más `id`, `slug` (único, = `id` del JSON), `moneda` (`COP`), `activo`, timestamps.
+Más `id`, `slug` (único, = `id` del JSON), `moneda` (`COP`), `activo`, timestamps,
+y `hora_inicio` / `hora_fin` ("HH:MM", ver spec 15: un tour con varios
+horarios se duplica, p. ej. `citytour` y `citytour-tarde`).
 
 **`metadata` (json)** — contenido de catálogo que no se usa para filtrar ni calcular:
 `catalog_id`, `price_unit`, `description_en`, `embarkation_en`, `highlights`

@@ -83,6 +83,14 @@ export class Producto {
   @Column({ name: 'lugar_embarque', type: 'text', nullable: true })
   lugarEmbarque: string | null;
 
+  /** Hora de inicio "HH:MM" 24 h (spec 15). Un tour con dos horarios = dos productos. */
+  @Column({ name: 'hora_inicio', type: 'varchar', length: 5, nullable: true })
+  horaInicio: string | null;
+
+  /** Hora de fin "HH:MM" 24 h, posterior al inicio. */
+  @Column({ name: 'hora_fin', type: 'varchar', length: 5, nullable: true })
+  horaFin: string | null;
+
   @Column({ type: 'boolean', default: true })
   activo: boolean;
 

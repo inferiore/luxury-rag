@@ -18,6 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { SearchQueryDto } from '../../../common/dto/search-query.dto';
+import { HORA_MESSAGE, HORA_REGEX } from '../horario';
 
 export class SearchProductosQueryDto extends SearchQueryDto {
   @IsOptional()
@@ -223,6 +224,16 @@ export class CreateProductoDto {
   @MaxLength(2000)
   lugarEmbarque?: string | null;
 
+  @Transform(emptyToNull)
+  @IsOptional()
+  @Matches(HORA_REGEX, { message: `horaInicio ${HORA_MESSAGE}` })
+  horaInicio?: string | null;
+
+  @Transform(emptyToNull)
+  @IsOptional()
+  @Matches(HORA_REGEX, { message: `horaFin ${HORA_MESSAGE}` })
+  horaFin?: string | null;
+
   @IsOptional()
   @IsBoolean()
   activo?: boolean;
@@ -293,6 +304,16 @@ export class UpdateProductoDto {
   @IsString()
   @MaxLength(2000)
   lugarEmbarque?: string | null;
+
+  @Transform(emptyToNull)
+  @IsOptional()
+  @Matches(HORA_REGEX, { message: `horaInicio ${HORA_MESSAGE}` })
+  horaInicio?: string | null;
+
+  @Transform(emptyToNull)
+  @IsOptional()
+  @Matches(HORA_REGEX, { message: `horaFin ${HORA_MESSAGE}` })
+  horaFin?: string | null;
 
   @IsOptional()
   @IsBoolean()

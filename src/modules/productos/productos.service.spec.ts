@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateProductoDto } from './dto/producto.dto';
 import { Producto } from './entities/producto.entity';
 import { ProductosRepository } from './productos.repository';
@@ -160,6 +164,8 @@ describe('ProductosService', () => {
         moneda: 'COP',
         descripcion: null,
         lugarEmbarque: null,
+        horaInicio: null,
+        horaFin: null,
         activo: true,
         metadata: null,
       });
@@ -226,6 +232,57 @@ describe('ProductosService', () => {
       repository.create.mockRejectedValueOnce(new Error('se cayó la base'));
       await expect(service.create(dto())).rejects.toThrow('se cayó la base');
     });
+  });
+});
+
+describe('ProductosService — horario', () => {
+  const repository = {
+    findById: jest.fn(),
+    save: jest.fn((p: Producto) => Promise.resolve(p)),
+    findSlugsStartingWith: jest.fn().mockResolvedValue([]),
+    create: jest.fn((p: Partial<Producto>) => Promise.resolve(p as Producto)),
+  };
+  const service = new ProductosService(
+    repository as unknown as ProductosRepository,
+  );
+  const base = { nombre: 'City Tour', destino: 'Cartagena', precioPublico: 1 };
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('create guarda el horario y rechaza fin ≤ inicio', async () => {
+    await service.create({ ...base, horaInicio: '08:00', horaFin: '12:00' });
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ horaInicio: '08:00', horaFin: '12:00' }),
+    );
+    await expect(
+      service.create({ ...base, horaInicio: '13:00', horaFin: '12:00' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(repository.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('update valida con el horario resultante', async () => {
+    repository.findById.mockResolvedValue({
+      id: 'a',
+      horaInicio: '08:00',
+      horaFin: '12:00',
+    });
+    await expect(service.update('a', { horaInicio: '12:30' })).rejects.toThrow(
+      'La hora de fin debe ser posterior a la hora de inicio',
+    );
+    await expect(
+      service.update('a', { horaInicio: '13:00', horaFin: '17:00' }),
+    ).resolves.toMatchObject({ horaInicio: '13:00', horaFin: '17:00' });
+  });
+
+  it('update permite quitar una de las horas', async () => {
+    repository.findById.mockResolvedValue({
+      id: 'a',
+      horaInicio: '08:00',
+      horaFin: '12:00',
+    });
+    await expect(
+      service.update('a', { horaFin: null, horaInicio: '15:00' }),
+    ).resolves.toMatchObject({ horaInicio: '15:00', horaFin: null });
   });
 });
 

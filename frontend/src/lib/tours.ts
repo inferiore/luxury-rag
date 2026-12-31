@@ -17,6 +17,8 @@ export interface TourForm {
   destino: string;
   lugarEmbarque: string;
   descripcion: string;
+  horaInicio: string;
+  horaFin: string;
   activo: boolean;
   precioPublico: string;
   neto: string;
@@ -37,6 +39,34 @@ export interface TourForm {
 
 export const PRICE_UNIT_DEFAULT = 'COP / persona';
 
+/** "HH:MM" 24 h, igual que el backend. */
+export const HORA_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** "08:00" → "8:00" (sin cero a la izquierda, como se lee en Colombia). */
+export function horaCorta(hora: string): string {
+  return hora.replace(/^0(\d)/, '$1');
+}
+
+/** "8:00–12:00", "desde 7:30", "hasta 12:00" o null si el tour no tiene horario. */
+export function textoHorario(producto: Pick<ProductoDto, 'horaInicio' | 'horaFin'>): string | null {
+  const { horaInicio, horaFin } = producto;
+  if (horaInicio && horaFin) return `${horaCorta(horaInicio)}–${horaCorta(horaFin)}`;
+  if (horaInicio) return `desde ${horaCorta(horaInicio)}`;
+  if (horaFin) return `hasta ${horaCorta(horaFin)}`;
+  return null;
+}
+
+/**
+ * Nombre para listas y buscadores: "City Tour · 8:00–12:00". Distingue los
+ * tours duplicados por horario (spec 15).
+ */
+export function etiquetaHorario(
+  producto: Pick<ProductoDto, 'nombre' | 'horaInicio' | 'horaFin'>,
+): string {
+  const horario = textoHorario(producto);
+  return horario ? `${producto.nombre} · ${horario}` : producto.nombre;
+}
+
 const montoTexto = (value: number | null | undefined) =>
   value === null || value === undefined ? '' : String(value);
 
@@ -53,6 +83,8 @@ export function tourFormInicial(producto?: ProductoDto | null): TourForm {
     destino: producto?.destino ?? '',
     lugarEmbarque: producto?.lugarEmbarque ?? '',
     descripcion: producto?.descripcion ?? '',
+    horaInicio: producto?.horaInicio ?? '',
+    horaFin: producto?.horaFin ?? '',
     activo: producto?.activo ?? true,
     precioPublico: montoTexto(producto?.precioPublico),
     neto: montoTexto(producto?.neto),
@@ -121,6 +153,14 @@ export function validarTourForm(form: TourForm): string[] {
   for (const [nombre, valor] of montos) {
     if (!esMontoValido(parseMonto(valor))) errores.push(`El ${nombre} no es un monto válido.`);
   }
+  const inicio = form.horaInicio.trim();
+  const fin = form.horaFin.trim();
+  if (inicio && !HORA_REGEX.test(inicio))
+    errores.push('La hora de inicio debe tener el formato HH:MM (24 h).');
+  if (fin && !HORA_REGEX.test(fin))
+    errores.push('La hora de fin debe tener el formato HH:MM (24 h).');
+  if (HORA_REGEX.test(inicio) && HORA_REGEX.test(fin) && fin <= inicio)
+    errores.push('La hora de fin debe ser posterior a la hora de inicio.');
   if (!/^[A-Za-z]{3}$/.test(form.moneda.trim()))
     errores.push('La moneda debe tener 3 letras (ej. COP).');
   form.priceOptions.forEach((o, i) => {
@@ -160,6 +200,8 @@ export function tourPayload(form: TourForm): UpdateProductoPayload & {
     destino: form.destino.trim(),
     lugarEmbarque: textoONull(form.lugarEmbarque),
     descripcion: textoONull(form.descripcion),
+    horaInicio: textoONull(form.horaInicio),
+    horaFin: textoONull(form.horaFin),
     activo: form.activo,
     precioPublico: parseMonto(form.precioPublico) ?? 0,
     neto: parseMonto(form.neto),
