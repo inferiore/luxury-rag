@@ -2,6 +2,7 @@ import { QueryRunner, Table, TableColumn } from 'typeorm';
 import { AddScopesToApiClients1798676700000 } from './migrations/1798676700000-AddScopesToApiClients';
 import { CreateCotizacionesSchema1798676800000 } from './migrations/1798676800000-CreateCotizacionesSchema';
 import { SeedProductosCatalogo1798676900000 } from './migrations/1798676900000-SeedProductosCatalogo';
+import { FixProductosSeedColumns1798677000000 } from './migrations/1798677000000-FixProductosSeedColumns';
 import { catalogToProductoRows } from './seeds/catalogo-to-productos';
 import { CATALOGO_SNAPSHOT } from './seeds/catalogo.snapshot';
 
@@ -22,7 +23,15 @@ function mockQueryRunner(driver: string) {
     execute: jest.fn().mockResolvedValue(undefined),
   };
   const runner = {
-    connection: { options: { type: driver } },
+    connection: {
+      options: { type: driver },
+      // Driver mínimo estilo Postgres: "col" y $n.
+      driver: {
+        escape: (name: string) => `"${name}"`,
+        createParameter: (_name: string, index: number) => `$${index + 1}`,
+      },
+    },
+    query: jest.fn().mockResolvedValue(undefined),
     addColumn: jest.fn(),
     dropColumn: jest.fn(),
     createTable: jest.fn(),
@@ -116,41 +125,46 @@ describe('CreateCotizacionesSchema1798676800000', () => {
 
 describe('SeedProductosCatalogo1798676900000', () => {
   const total = catalogToProductoRows(CATALOGO_SNAPSHOT).length;
+  const insertCalls = (mock: { query: jest.Mock }) =>
+    mock.query.mock.calls as [string, unknown[]][];
 
-  it('inserta todos los productos con columnas explícitas, id y metadata serializada', async () => {
-    const { runner, qb } = mockQueryRunner('postgres');
+  it('inserta cada producto con SQL parametrizado, columnas explícitas e id', async () => {
+    const { runner, mock, qb } = mockQueryRunner('postgres');
     await new SeedProductosCatalogo1798676900000().up(runner);
 
-    const [table, columns] = qb.into.mock.calls[0] as [string, string[]];
-    expect(table).toBe('productos');
-    expect(columns[0]).toBe('id');
-    const values = (qb.values.mock.calls[0] as unknown[])[0] as Record<
-      string,
-      unknown
-    >[];
-    expect(values).toHaveLength(total);
-    expect(typeof values[0].id).toBe('string');
-    expect(typeof values[0].metadata).toBe('string');
+    const calls = insertCalls(mock);
+    expect(calls).toHaveLength(total);
+    const [sql, params] = calls[0];
+    expect(sql).toMatch(
+      /^INSERT INTO "productos" \("id", "slug", "nombre", .*"metadata"\) VALUES \(\$1, \$2, .*\$13\)$/,
+    );
+    expect(typeof params[0]).toBe('string');
+    expect(params[1]).toBe('pao-pao');
+    expect(params[6]).toBe(390000); // precio_publico
+    expect(params[11]).toBe(1); // activo
+    expect(JSON.parse(params[12] as string)).toMatchObject({
+      price_unit: 'COP / persona',
+    });
+    // No usa el query builder de insert (descartaba columnas con entidades).
+    expect(qb.insert).not.toHaveBeenCalled();
   });
 
   it('omite los productos cuyo slug ya existe', async () => {
-    const { runner, qb } = mockQueryRunner('postgres');
+    const { runner, mock, qb } = mockQueryRunner('postgres');
     qb.getRawMany.mockResolvedValue([{ slug: 'pao-pao' }]);
     await new SeedProductosCatalogo1798676900000().up(runner);
-    const values = (qb.values.mock.calls[0] as unknown[])[0] as {
-      slug: string;
-    }[];
-    expect(values).toHaveLength(total - 1);
-    expect(values.some((v) => v.slug === 'pao-pao')).toBe(false);
+    const slugs = insertCalls(mock).map(([, params]) => params[1]);
+    expect(slugs).toHaveLength(total - 1);
+    expect(slugs).not.toContain('pao-pao');
   });
 
   it('no inserta nada si todos ya existen', async () => {
-    const { runner, qb } = mockQueryRunner('postgres');
+    const { runner, mock, qb } = mockQueryRunner('postgres');
     qb.getRawMany.mockResolvedValue(
       catalogToProductoRows(CATALOGO_SNAPSHOT).map((r) => ({ slug: r.slug })),
     );
     await new SeedProductosCatalogo1798676900000().up(runner);
-    expect(qb.insert).not.toHaveBeenCalled();
+    expect(mock.query).not.toHaveBeenCalled();
   });
 
   it('down borra solo los slugs del catálogo', async () => {
@@ -159,5 +173,27 @@ describe('SeedProductosCatalogo1798676900000', () => {
     expect(qb.from).toHaveBeenCalledWith('productos');
     const [, params] = qb.where.mock.calls[0] as [string, { slugs: string[] }];
     expect(params.slugs).toHaveLength(total);
+  });
+});
+
+describe('FixProductosSeedColumns1798677000000', () => {
+  it('reescribe por slug todas las columnas del seed', async () => {
+    const { runner, mock } = mockQueryRunner('postgres');
+    await new FixProductosSeedColumns1798677000000().up(runner);
+
+    const calls = mock.query.mock.calls as [string, unknown[]][];
+    expect(calls).toHaveLength(catalogToProductoRows(CATALOGO_SNAPSHOT).length);
+    const [sql, params] = calls[0];
+    expect(sql).toMatch(
+      /^UPDATE "productos" SET "slug" = \$1, .*"precio_publico" = \$6, .*"metadata" = \$12 WHERE "slug" = \$13$/,
+    );
+    expect(params[5]).toBe(390000);
+    expect(params[12]).toBe('pao-pao');
+  });
+
+  it('down no hace nada', async () => {
+    await expect(
+      new FixProductosSeedColumns1798677000000().down(),
+    ).resolves.toBeUndefined();
   });
 });
