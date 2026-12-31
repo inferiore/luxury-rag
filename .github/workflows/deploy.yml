@@ -55,3 +55,6 @@ jobs:
           key: ${{ secrets.RAG_DEPLOY_SSH_KEY }}
           script: |
             cd ${{ secrets.RAG_DEPLOY_PATH }} && git pull && docker compose pull && docker compose up -d
+            # Libera disco en cada despliegue: imágenes que quedaron sin
+            # etiqueta tras el pull y caché de build. No toca volúmenes.
+            docker image prune -f && docker builder prune -af

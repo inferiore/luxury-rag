@@ -1,0 +1,25 @@
+# Override para correr rag en la VM compartida con el sitio web
+# (web-luxury, 34.31.201.58). Se activa SOLO en el servidor, desde su .env:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.vm.yml
+#   COMPOSE_PROFILES=          # vacío: el nginx/certbot propios de rag NO
+#                              # deben levantarse, el sitio ya usa 80/443
+#
+# - El contenedor rag-app se une a la red Docker del sitio
+#   (luxuryhorizon_default) para que el nginx del sitio le haga proxy en
+#   rag.luxuryhorizon.lat -> http://rag-app:3000.
+# - La VM es una e2-micro (1 GB RAM + 2 GB swap): se limita la memoria de rag
+#   para que un pico no deje sin RAM al sitio ni a leads-api.
+services:
+  app:
+    networks:
+      - default
+      - web
+    mem_limit: 512m
+    environment:
+      NODE_OPTIONS: --max-old-space-size=384
+
+networks:
+  web:
+    external: true
+    name: luxuryhorizon_default
