@@ -24,7 +24,9 @@
     "migration:revert": "npm run typeorm -- migration:revert",
     "seed:langfuse-prompt": "ts-node -r tsconfig-paths/register scripts/seed-langfuse-prompt.ts",
     "seed:api-clients": "ts-node -r tsconfig-paths/register scripts/seed-api-clients.ts",
-    "eval": "ts-node -r tsconfig-paths/register scripts/run-eval.ts"
+    "eval": "ts-node -r tsconfig-paths/register scripts/run-eval.ts",
+    "catalogo:snapshot": "ts-node -r tsconfig-paths/register scripts/generate-catalogo-snapshot.ts",
+    "cotizaciones:sql": "ts-node -r tsconfig-paths/register scripts/generate-cotizaciones-sql.ts"
   },
   "dependencies": {
     "@google/genai": "^2.20.0",

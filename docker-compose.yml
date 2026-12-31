@@ -52,6 +52,10 @@ services:
       BOLD_MIN_AMOUNT_COP: ${BOLD_MIN_AMOUNT_COP:-1000}
       BOLD_LINK_EXPIRATION_HOURS: ${BOLD_LINK_EXPIRATION_HOURS:-24}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      QUOTES_EMAIL_FROM: ${QUOTES_EMAIL_FROM:-}
+      QUOTES_EMAIL_REPLY_TO: ${QUOTES_EMAIL_REPLY_TO:-}
+      QUOTES_EMAIL_BCC: ${QUOTES_EMAIL_BCC:-}
     extra_hosts:
       # host-gateway makes host.docker.internal resolve on Linux Docker
       # Engine too; no-op / already default on Docker Desktop for Mac.

@@ -1,0 +1,322 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { searchClientes } from '../../api/clientes';
+import { enviarCotizacion, saveCotizacion } from '../../api/cotizaciones';
+import type { ClienteDto, CotizacionDto, ProductoDto } from '../../api/cotizaciones-types';
+import { searchProductos } from '../../api/productos';
+import { ApiError } from '../../api/types';
+import {
+  calcularTotales,
+  describeCliente,
+  formatMoney,
+  formatNumero,
+  parseAmount,
+  toUpsertPayload,
+  validarDraft,
+} from '../../lib/cotizacion';
+import { useCotizacionStore } from '../../store/cotizacionStore';
+import { ClienteForm } from './ClienteForm';
+import { CotizacionesRecientes } from './CotizacionesRecientes';
+import { LineasTable } from './LineasTable';
+import { SearchSelect } from './SearchSelect';
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.message : fallback;
+}
+
+export function CotizacionesView() {
+  const queryClient = useQueryClient();
+  const draft = useCotizacionStore((s) => s.draft);
+  const store = useCotizacionStore.getState();
+  const [creandoCliente, setCreandoCliente] = useState(false);
+  // Lo que el usuario escribe como destinatario, ligado al cliente para el
+  // que lo escribió; si cambia el cliente se vuelve a su email por defecto.
+  const [destinatarioEditado, setDestinatarioEditado] = useState<{
+    clienteId: string | undefined;
+    value: string;
+  } | null>(null);
+  const [errores, setErrores] = useState<string[]>([]);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  const destinatario =
+    destinatarioEditado && destinatarioEditado.clienteId === draft.cliente?.id
+      ? destinatarioEditado.value
+      : (draft.cliente?.email ?? '');
+
+  const totales = calcularTotales(draft.lineas, draft.descuento);
+  const etiqueta = draft.tipo === 'itinerario' ? 'Itinerario' : 'Cotización';
+
+  function onSaved(cotizacion: CotizacionDto) {
+    store.cargar(cotizacion);
+    void queryClient.invalidateQueries({ queryKey: ['cotizaciones'] });
+  }
+
+  const guardar = useMutation({
+    mutationFn: () => saveCotizacion(draft.id, toUpsertPayload(draft)),
+    onSuccess: (c) => {
+      onSaved(c);
+      setAviso(`${etiqueta} N.º ${formatNumero(c.numero)} guardada.`);
+    },
+  });
+
+  // Enviar siempre guarda primero: lo que se envía es lo que se ve.
+  const enviar = useMutation({
+    mutationFn: async (to: string) => {
+      const saved = await saveCotizacion(draft.id, toUpsertPayload(draft));
+      onSaved(saved);
+      return enviarCotizacion(saved.id, { to });
+    },
+    onSuccess: (c) => {
+      onSaved(c);
+      setAviso(`${etiqueta} N.º ${formatNumero(c.numero)} enviada a ${c.enviadaA}.`);
+    },
+  });
+
+  const ocupado = guardar.isPending || enviar.isPending;
+
+  function validarYCorrer(accion: () => void) {
+    const encontrados = validarDraft(draft);
+    setErrores(encontrados);
+    setAviso(null);
+    guardar.reset();
+    enviar.reset();
+    if (!encontrados.length) accion();
+  }
+
+  return (
+    <div className="cotizaciones">
+      <section className="panel">
+        <div className="panel-title-row">
+          <h2>
+            {etiqueta} N.º {formatNumero(draft.numero)}
+            {draft.estado && (
+              <span
+                className={`badge ${draft.estado === 'enviada' ? 'badge-success' : 'badge-info'}`}
+              >
+                {draft.estado}
+              </span>
+            )}
+          </h2>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              store.nueva();
+              setErrores([]);
+              setAviso(null);
+            }}
+          >
+            Nueva
+          </button>
+        </div>
+        {draft.enviadaAt && (
+          <p className="panel-hint">
+            Última vez enviada a {draft.enviadaA} el{' '}
+            {new Date(draft.enviadaAt).toLocaleString('es-CO')}. Si la modificas, guárdala o
+            reenvíala.
+          </p>
+        )}
+
+        <div className="tipo-toggle" role="radiogroup" aria-label="Tipo de documento">
+          {(['cotizacion', 'itinerario'] as const).map((t) => (
+            <label key={t} className={draft.tipo === t ? 'selected' : undefined}>
+              <input
+                type="radio"
+                name="tipo"
+                value={t}
+                checked={draft.tipo === t}
+                onChange={() => store.setTipo(t)}
+              />
+              {t === 'cotizacion' ? 'Cotización' : 'Itinerario'}
+            </label>
+          ))}
+          <label className="field-label inline">
+            Fecha de emisión
+            <input
+              type="date"
+              value={draft.fechaEmision}
+              onChange={(e) => store.setFechaEmision(e.target.value)}
+            />
+          </label>
+        </div>
+        {draft.tipo === 'itinerario' && (
+          <p className="panel-hint">
+            El itinerario ordena las líneas por fecha e incluye lugar de embarque y qué incluye
+            cada producto.
+          </p>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>1. Cliente</h2>
+        {draft.cliente ? (
+          <div className="cliente-card">
+            <div>
+              <strong>{draft.cliente.nombresApellidos}</strong>
+              <div className="cliente-card-meta">
+                {draft.cliente.tipoIdentificacion} {draft.cliente.numeroIdentificacion} ·{' '}
+                {draft.cliente.telefono}
+                {draft.cliente.email && ` · ${draft.cliente.email}`}
+                {draft.cliente.ciudad && ` · ${draft.cliente.ciudad}`}
+              </div>
+            </div>
+            <button type="button" className="secondary" onClick={() => store.setCliente(null)}>
+              Cambiar
+            </button>
+          </div>
+        ) : creandoCliente ? (
+          <ClienteForm
+            onCreated={(c) => {
+              store.setCliente(c);
+              setCreandoCliente(false);
+            }}
+            onCancel={() => setCreandoCliente(false)}
+          />
+        ) : (
+          <SearchSelect<ClienteDto>
+            label="Buscar cliente"
+            placeholder="Nombre o número de identificación"
+            queryKey="clientes"
+            fetcher={searchClientes}
+            getKey={(c) => c.id}
+            renderOption={(c) => (
+              <>
+                <span>{c.nombresApellidos}</span>
+                <small>
+                  {c.tipoIdentificacion} {c.numeroIdentificacion}
+                  {c.ciudad && ` · ${c.ciudad}`}
+                </small>
+              </>
+            )}
+            selectedLabel={describeCliente}
+            onSelect={(c) => store.setCliente(c)}
+            emptyMessage="No hay clientes con ese nombre o identificación."
+            footer={
+              <button
+                type="button"
+                className="link-button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setCreandoCliente(true)}
+              >
+                + Crear cliente nuevo
+              </button>
+            }
+          />
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>2. Productos / tours</h2>
+        <SearchSelect<ProductoDto>
+          label="Agregar producto"
+          placeholder="Ej. Bora Bora, Guatapé, City Tour…"
+          queryKey="productos"
+          fetcher={(term) => searchProductos(term)}
+          getKey={(p) => p.id}
+          renderOption={(p) => (
+            <>
+              <span>{p.nombre}</span>
+              <small>
+                {p.destino} · {formatMoney(p.precioPublico, p.moneda)}
+              </small>
+            </>
+          )}
+          onSelect={(p) => store.agregarProducto(p)}
+          emptyMessage="No hay productos con ese nombre."
+        />
+        <LineasTable />
+
+        <div className="totales">
+          <div>
+            <span>Subtotal</span>
+            <span>{formatMoney(totales.subtotal)}</span>
+          </div>
+          <div>
+            <label htmlFor="descuento">Descuento</label>
+            <input
+              id="descuento"
+              type="number"
+              min={0}
+              step={1000}
+              value={draft.descuento}
+              onChange={(e) => store.setDescuento(parseAmount(e.target.value))}
+            />
+          </div>
+          <div className="total-row">
+            <span>Total</span>
+            <span>{formatMoney(totales.total)}</span>
+          </div>
+        </div>
+
+        <label className="field-label">
+          Observaciones
+          <textarea
+            rows={3}
+            value={draft.observaciones}
+            onChange={(e) => store.setObservaciones(e.target.value)}
+            placeholder="Condiciones de pago, vigencia, notas para el cliente…"
+          />
+        </label>
+      </section>
+
+      <section className="panel">
+        <h2>3. Guardar y enviar</h2>
+        <div className="field-row">
+          <button type="button" disabled={ocupado} onClick={() => validarYCorrer(() => guardar.mutate())}>
+            {guardar.isPending ? 'Guardando…' : draft.id ? 'Guardar cambios' : 'Guardar'}
+          </button>
+        </div>
+        <div className="field-row enviar-row">
+          <input
+            type="email"
+            value={destinatario}
+            onChange={(e) =>
+              setDestinatarioEditado({ clienteId: draft.cliente?.id, value: e.target.value })
+            }
+            placeholder="Email del destinatario"
+            aria-label="Email del destinatario"
+          />
+          <button
+            type="button"
+            disabled={ocupado || !destinatario.trim()}
+            onClick={() => validarYCorrer(() => enviar.mutate(destinatario.trim()))}
+          >
+            {enviar.isPending ? 'Enviando…' : 'Guardar y enviar por email'}
+          </button>
+        </div>
+
+        {errores.length > 0 && (
+          <ul className="status status-error" role="alert">
+            {errores.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        )}
+        {guardar.isError && (
+          <p className="status status-error" role="alert">
+            {errorMessage(guardar.error, 'No se pudo guardar.')}
+          </p>
+        )}
+        {enviar.isError && (
+          <p className="status status-error" role="alert">
+            {errorMessage(enviar.error, 'No se pudo enviar.')}
+          </p>
+        )}
+        {aviso && (
+          <p className="status status-success" role="status">
+            {aviso}
+          </p>
+        )}
+      </section>
+
+      <CotizacionesRecientes
+        onOpen={() => {
+          setErrores([]);
+          setAviso(null);
+          guardar.reset();
+          enviar.reset();
+        }}
+      />
+    </div>
+  );
+}

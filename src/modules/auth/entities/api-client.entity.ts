@@ -33,6 +33,10 @@ export class ApiClient {
   @Column({ name: 'upload_window_seconds', type: 'int', nullable: true })
   uploadWindowSeconds: number | null;
 
+  // Spec 12: permisos adicionales (ej. 'quotes'). Lista separada por comas.
+  @Column({ type: 'simple-array', default: '' })
+  scopes: string[];
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

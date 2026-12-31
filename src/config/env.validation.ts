@@ -87,6 +87,13 @@ export const envValidationSchema = Joi.object({
   BOLD_MIN_AMOUNT_COP: Joi.number().default(1_000),
   BOLD_LINK_EXPIRATION_HOURS: Joi.number().default(24),
 
+  // --- Email de cotizaciones vía Resend (spec 12, opcional: sin
+  // RESEND_API_KEY el endpoint de envío responde 503 y el resto funciona) ---
+  RESEND_API_KEY: Joi.string().allow('').optional(),
+  QUOTES_EMAIL_FROM: Joi.string().allow('').optional(),
+  QUOTES_EMAIL_REPLY_TO: Joi.string().allow('').optional(),
+  QUOTES_EMAIL_BCC: Joi.string().allow('').optional(),
+
   // --- CORS ---
   CORS_ORIGINS: Joi.string().default('http://localhost:5173'),
 });

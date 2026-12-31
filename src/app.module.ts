@@ -16,6 +16,9 @@ import { EmbeddingsModule } from './modules/embeddings/embeddings.module';
 import { QueryModule } from './modules/query/query.module';
 import { LangfuseModule } from './modules/langfuse/langfuse.module';
 import { HealthModule } from './health/health.module';
+import { ClientesModule } from './modules/clientes/clientes.module';
+import { ProductosModule } from './modules/productos/productos.module';
+import { CotizacionesModule } from './modules/cotizaciones/cotizaciones.module';
 
 @Module({
   imports: [
@@ -42,6 +45,9 @@ import { HealthModule } from './health/health.module';
     QueryModule,
     LangfuseModule,
     HealthModule,
+    ClientesModule,
+    ProductosModule,
+    CotizacionesModule,
   ],
 })
 export class AppModule {}

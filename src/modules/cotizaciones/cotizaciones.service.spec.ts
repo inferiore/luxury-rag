@@ -1,0 +1,228 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { ClientesService } from '../clientes/clientes.service';
+import { Producto } from '../productos/entities/producto.entity';
+import { ProductosService } from '../productos/productos.service';
+import { CotizacionesRepository } from './cotizaciones.repository';
+import { CotizacionesService } from './cotizaciones.service';
+import { UpsertCotizacionDto } from './dto/cotizacion.dto';
+import { Cotizacion } from './entities/cotizacion.entity';
+import { ResendMailer } from './resend.mailer';
+
+describe('CotizacionesService', () => {
+  let service: CotizacionesService;
+  let repository: jest.Mocked<
+    Pick<
+      CotizacionesRepository,
+      | 'createWithItems'
+      | 'replaceWithItems'
+      | 'findById'
+      | 'findRecent'
+      | 'markSent'
+    >
+  >;
+  let clientes: jest.Mocked<Pick<ClientesService, 'findById'>>;
+  let productos: jest.Mocked<Pick<ProductosService, 'findManyByIds'>>;
+  let mailer: jest.Mocked<Pick<ResendMailer, 'send'>>;
+
+  const PRODUCTO_ID = '11111111-1111-4111-8111-111111111111';
+  const cotizacion = (over: Partial<Cotizacion> = {}) =>
+    ({
+      id: 'q1',
+      numero: 1,
+      tipo: 'cotizacion',
+      moneda: 'COP',
+      fechaEmision: '2027-01-01',
+      subtotal: 0,
+      descuento: 0,
+      total: 0,
+      observaciones: null,
+      cliente: { nombresApellidos: 'Ana', email: 'ana@x.com' },
+      items: [],
+      ...over,
+    }) as Cotizacion;
+
+  const dto = (
+    over: Partial<UpsertCotizacionDto> = {},
+  ): UpsertCotizacionDto => ({
+    clienteId: 'c1',
+    items: [{ productoId: PRODUCTO_ID, cantidad: 2, precioUnitario: 390000 }],
+    ...over,
+  });
+
+  beforeEach(() => {
+    repository = {
+      createWithItems: jest.fn().mockResolvedValue('q1'),
+      replaceWithItems: jest.fn().mockResolvedValue(undefined),
+      findById: jest.fn().mockResolvedValue(cotizacion()),
+      findRecent: jest.fn().mockResolvedValue([]),
+      markSent: jest.fn().mockResolvedValue(undefined),
+    };
+    clientes = { findById: jest.fn().mockResolvedValue({ id: 'c1' }) };
+    productos = {
+      findManyByIds: jest
+        .fn()
+        .mockResolvedValue(
+          new Map([
+            [PRODUCTO_ID, { id: PRODUCTO_ID, nombre: 'Pao Pao' } as Producto],
+          ]),
+        ),
+    };
+    mailer = { send: jest.fn().mockResolvedValue({ id: 'em_1' }) };
+    service = new CotizacionesService(
+      repository as unknown as CotizacionesRepository,
+      clientes as unknown as ClientesService,
+      productos as unknown as ProductosService,
+      mailer as unknown as ResendMailer,
+    );
+  });
+
+  it('findRecent delega la búsqueda', async () => {
+    await service.findRecent('ana');
+    expect(repository.findRecent).toHaveBeenCalledWith('ana');
+  });
+
+  it('findById lanza 404 si no existe', async () => {
+    repository.findById.mockResolvedValue(null);
+    await expect(service.findById('x')).rejects.toThrow(NotFoundException);
+  });
+
+  describe('create', () => {
+    it('copia el nombre del producto, calcula totales y devuelve la cotización guardada', async () => {
+      const result = await service.create(dto({ descuento: 80000 }));
+      const [header, items] = repository.createWithItems.mock.calls[0];
+      expect(header).toMatchObject({
+        clienteId: 'c1',
+        tipo: 'cotizacion',
+        moneda: 'COP',
+        subtotal: 780000,
+        descuento: 80000,
+        total: 700000,
+        observaciones: null,
+      });
+      expect(header.fechaEmision).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(items).toEqual([
+        {
+          productoId: PRODUCTO_ID,
+          orden: 0,
+          nombre: 'Pao Pao',
+          descripcion: null,
+          fechaServicio: null,
+          cantidad: 2,
+          precioUnitario: 390000,
+          subtotal: 780000,
+        },
+      ]);
+      expect(result.id).toBe('q1');
+    });
+
+    it('respeta nombre, fecha y tipo enviados', async () => {
+      await service.create(
+        dto({
+          tipo: 'itinerario',
+          fechaEmision: '2027-02-01',
+          items: [
+            {
+              productoId: PRODUCTO_ID,
+              nombre: 'Pao Pao (VIP)',
+              fechaServicio: '2027-02-10',
+              cantidad: 1,
+              precioUnitario: 1,
+            },
+          ],
+        }),
+      );
+      const [header, items] = repository.createWithItems.mock.calls[0];
+      expect(header.tipo).toBe('itinerario');
+      expect(header.fechaEmision).toBe('2027-02-01');
+      expect(items[0]).toMatchObject({
+        nombre: 'Pao Pao (VIP)',
+        fechaServicio: '2027-02-10',
+      });
+    });
+
+    it('acepta líneas libres sin producto si traen nombre', async () => {
+      productos.findManyByIds.mockResolvedValue(new Map());
+      await service.create(
+        dto({
+          items: [{ nombre: 'Traslado', cantidad: 1, precioUnitario: 50000 }],
+        }),
+      );
+      expect(productos.findManyByIds).toHaveBeenCalledWith([]);
+      expect(repository.createWithItems.mock.calls[0][1][0]).toMatchObject({
+        productoId: null,
+        nombre: 'Traslado',
+      });
+    });
+
+    it('rechaza líneas sin producto ni nombre', async () => {
+      productos.findManyByIds.mockResolvedValue(new Map());
+      await expect(
+        service.create(dto({ items: [{ cantidad: 1, precioUnitario: 1 }] })),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('propaga 404 si el cliente no existe', async () => {
+      clientes.findById.mockRejectedValue(new NotFoundException());
+      await expect(service.create(dto())).rejects.toThrow(NotFoundException);
+      expect(repository.createWithItems).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('update', () => {
+    it('conserva la fecha de emisión original si no se envía', async () => {
+      repository.findById.mockResolvedValue(
+        cotizacion({ fechaEmision: '2026-12-01' }),
+      );
+      await service.update('q1', dto());
+      const [id, header] = repository.replaceWithItems.mock.calls[0];
+      expect(id).toBe('q1');
+      expect(header.fechaEmision).toBe('2026-12-01');
+    });
+
+    it('lanza 404 si la cotización no existe', async () => {
+      repository.findById.mockResolvedValue(null);
+      await expect(service.update('x', dto())).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(repository.replaceWithItems).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('enviar', () => {
+    it('envía al email del cliente y marca como enviada', async () => {
+      await service.enviar('q1', {});
+      const msg = mailer.send.mock.calls[0][0];
+      expect(msg.to).toBe('ana@x.com');
+      expect(msg.subject).toContain('N.º 001');
+      expect(repository.markSent).toHaveBeenCalledWith(
+        'q1',
+        'ana@x.com',
+        expect.any(Date),
+      );
+    });
+
+    it('usa el destinatario y cc indicados', async () => {
+      await service.enviar('q1', { to: 'otro@x.com', cc: ['c@x.com'] });
+      expect(mailer.send.mock.calls[0][0]).toMatchObject({
+        to: 'otro@x.com',
+        cc: ['c@x.com'],
+      });
+    });
+
+    it('rechaza si no hay destinatario', async () => {
+      repository.findById.mockResolvedValue(
+        cotizacion({ cliente: { email: null } as Cotizacion['cliente'] }),
+      );
+      await expect(service.enviar('q1', {})).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mailer.send).not.toHaveBeenCalled();
+    });
+
+    it('no marca como enviada si el envío falla', async () => {
+      mailer.send.mockRejectedValue(new Error('resend down'));
+      await expect(service.enviar('q1', {})).rejects.toThrow('resend down');
+      expect(repository.markSent).not.toHaveBeenCalled();
+    });
+  });
+});

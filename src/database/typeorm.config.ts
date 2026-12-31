@@ -4,6 +4,10 @@ import { Document } from '../modules/documents/entities/document.entity';
 import { Chunk } from '../modules/chunks/entities/chunk.entity';
 import { Job } from '../modules/jobs/entities/job.entity';
 import { ApiClient } from '../modules/auth/entities/api-client.entity';
+import { Cliente } from '../modules/clientes/entities/cliente.entity';
+import { Producto } from '../modules/productos/entities/producto.entity';
+import { Cotizacion } from '../modules/cotizaciones/entities/cotizacion.entity';
+import { CotizacionItem } from '../modules/cotizaciones/entities/cotizacion-item.entity';
 
 export const buildTypeOrmOptions = (
   configService: ConfigService,
@@ -22,7 +26,19 @@ export const buildTypeOrmOptions = (
   ssl: configService.get<boolean>('database.ssl')
     ? { rejectUnauthorized: false }
     : false,
-  entities: [Document, Chunk, Job, ApiClient],
+  entities: [
+    Document,
+    Chunk,
+    Job,
+    ApiClient,
+    Cliente,
+    Producto,
+    Cotizacion,
+    CotizacionItem,
+  ],
+  // gen_random_uuid() (pgcrypto, ya habilitada en InitialSchema) en vez de
+  // uuid_generate_v4() para las columnas uuid generadas por TypeORM.
+  uuidExtension: 'pgcrypto',
   // El esquema vive únicamente en migraciones — nunca se auto-sincroniza.
   synchronize: false,
   migrationsRun: false,

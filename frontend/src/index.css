@@ -289,3 +289,391 @@ button.secondary:hover:not(:disabled) {
   font-size: 13px;
   color: var(--text-muted);
 }
+
+/* ---------- Navegación por pestañas ---------- */
+.app-shell.wide {
+  max-width: 1080px;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 6px 6px 0 0;
+  border-bottom: 2px solid transparent;
+}
+
+.tab:hover:not(:disabled) {
+  background: var(--info-bg);
+}
+
+.tab.active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+/* ---------- Módulo de cotizaciones (spec 12) ---------- */
+.cotizaciones {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.panel-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.panel-title-row h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.field-label.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.cotizaciones input[type='text'],
+.cotizaciones input[type='email'],
+.cotizaciones input[type='tel'],
+.cotizaciones input[type='number'],
+.cotizaciones input[type='date'],
+.cotizaciones input:not([type]),
+.cotizaciones select,
+.cotizaciones textarea,
+.panel input[type='password'] {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--surface);
+  width: 100%;
+}
+
+.panel input[type='password'] {
+  flex: 1;
+  min-width: 220px;
+  width: auto;
+}
+
+.cotizaciones textarea {
+  resize: vertical;
+}
+
+/* Combobox */
+.search-select {
+  position: relative;
+  margin-bottom: 16px;
+}
+
+.search-select-menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.search-select-menu ul {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.search-select-menu li[role='option'] {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.search-select-menu li[role='option'] small {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.search-select-menu li.active {
+  background: var(--info-bg);
+}
+
+.search-select-hint {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.search-select-hint.error {
+  color: var(--error-text);
+}
+
+.search-select-footer {
+  border-top: 1px solid var(--border);
+  padding: 8px 12px;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.link-button:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+
+/* Cliente */
+.cliente-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--success-border);
+  background: var(--success-bg);
+  border-radius: 6px;
+}
+
+.cliente-card-meta {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.cliente-form h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.form-grid .span-2 {
+  grid-column: span 2;
+}
+
+.actions-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+/* Tipo */
+.tipo-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.tipo-toggle > label:not(.field-label) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.tipo-toggle > label.selected {
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.tipo-toggle input[type='radio'] {
+  display: none;
+}
+
+.tipo-toggle .field-label.inline input {
+  width: auto;
+}
+
+/* Líneas */
+.table-scroll {
+  overflow-x: auto;
+}
+
+.lineas-table {
+  min-width: 820px;
+}
+
+.lineas-table td {
+  vertical-align: top;
+}
+
+.lineas-table .col-fecha {
+  width: 150px;
+}
+
+.lineas-table .col-num {
+  width: 80px;
+}
+
+.lineas-table th.col-money,
+.lineas-table td.col-money {
+  width: 140px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.lineas-table td.col-money {
+  padding-top: 18px;
+  font-weight: 600;
+}
+
+.lineas-table .col-actions {
+  width: 110px;
+  white-space: nowrap;
+}
+
+.linea-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 4px 0;
+}
+
+.linea-opcion,
+.linea-descripcion {
+  margin-top: 6px;
+  font-size: 13px !important;
+}
+
+.icon-button {
+  padding: 4px 8px;
+  margin-right: 2px;
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--info-bg);
+}
+
+.icon-button.danger:hover:not(:disabled) {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.empty-lines {
+  color: var(--text-muted);
+  font-size: 14px;
+  padding: 16px;
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+}
+
+/* Totales */
+.totales {
+  margin: 16px 0 20px auto;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.totales > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.totales input {
+  max-width: 160px;
+  text-align: right;
+}
+
+.totales .total-row {
+  border-top: 2px solid var(--text);
+  padding-top: 8px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.enviar-row {
+  margin-top: 12px;
+}
+
+.enviar-row input {
+  flex: 1;
+  min-width: 220px;
+  width: auto !important;
+}
+
+ul.status {
+  padding-left: 32px;
+}
+
+.recientes-table {
+  margin-top: 12px;
+  min-width: 560px;
+}
+
+.recientes-table .col-money {
+  text-align: right;
+}
+
+.key-footer {
+  text-align: right;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-grid .span-2 {
+    grid-column: auto;
+  }
+
+  .field-label.inline {
+    margin-left: 0;
+  }
+}

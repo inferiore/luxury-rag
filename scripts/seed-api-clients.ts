@@ -12,6 +12,7 @@ interface ClientSeed {
   queryWindowSeconds: number | null;
   uploadLimitPerWindow: number | null;
   uploadWindowSeconds: number | null;
+  scopes: string[];
 }
 
 const CLIENTS: ClientSeed[] = [
@@ -21,6 +22,7 @@ const CLIENTS: ClientSeed[] = [
     queryWindowSeconds: 300, // 1 por 5 minutos
     uploadLimitPerWindow: 1,
     uploadWindowSeconds: 1800, // 1 por 30 minutos
+    scopes: [],
   },
   {
     name: 'luxury-agent-tour-specialist',
@@ -28,6 +30,17 @@ const CLIENTS: ClientSeed[] = [
     queryWindowSeconds: null,
     uploadLimitPerWindow: null,
     uploadWindowSeconds: null,
+    scopes: [],
+  },
+  {
+    // Spec 12: módulo de cotizaciones (datos personales de clientes). La key
+    // NO va en el bundle del frontend: el usuario la ingresa en la UI.
+    name: 'cotizaciones-admin',
+    queryLimitPerWindow: null,
+    queryWindowSeconds: null,
+    uploadLimitPerWindow: null,
+    uploadWindowSeconds: null,
+    scopes: ['quotes'],
   },
 ];
 
@@ -51,6 +64,7 @@ async function main() {
       queryWindowSeconds: seed.queryWindowSeconds,
       uploadLimitPerWindow: seed.uploadLimitPerWindow,
       uploadWindowSeconds: seed.uploadWindowSeconds,
+      scopes: seed.scopes,
     });
     await repository.save(client);
 

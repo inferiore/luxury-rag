@@ -1,0 +1,110 @@
+import {
+  BadGatewayException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { RESEND_API_URL, ResendMailer } from './resend.mailer';
+
+describe('ResendMailer', () => {
+  const message = {
+    to: 'ana@x.com',
+    subject: 'Asunto',
+    html: '<p>hola</p>',
+    text: 'hola',
+  };
+  let config: Record<string, string>;
+  let fetchMock: jest.Mock;
+  let mailer: ResendMailer;
+
+  beforeEach(() => {
+    config = {
+      'resend.apiKey': 're_test',
+      'resend.from': 'Luxury Horizon <cotizaciones@luxuryhorizon.lat>',
+      'resend.replyTo': '',
+      'resend.bcc': '',
+    };
+    fetchMock = jest.fn();
+    global.fetch = fetchMock;
+    mailer = new ResendMailer({
+      get: jest.fn((key: string) => config[key]),
+    } as unknown as ConfigService);
+  });
+
+  it('isConfigured requiere api key y remitente', () => {
+    expect(mailer.isConfigured()).toBe(true);
+    config['resend.from'] = '';
+    expect(mailer.isConfigured()).toBe(false);
+  });
+
+  it('responde 503 sin configuración y no llama a Resend', async () => {
+    config['resend.apiKey'] = '';
+    await expect(mailer.send(message)).rejects.toThrow(
+      ServiceUnavailableException,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('envía el payload con auth y devuelve el id', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ id: 'em_1' }),
+    });
+    await expect(mailer.send(message)).resolves.toEqual({ id: 'em_1' });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(RESEND_API_URL);
+    expect((init.headers as Record<string, string>).Authorization).toBe(
+      'Bearer re_test',
+    );
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(body).toEqual({
+      from: config['resend.from'],
+      to: ['ana@x.com'],
+      subject: 'Asunto',
+      html: '<p>hola</p>',
+      text: 'hola',
+    });
+  });
+
+  it('agrega cc, bcc y reply_to cuando existen', async () => {
+    config['resend.bcc'] = 'copia@agencia.com';
+    config['resend.replyTo'] = 'ventas@agencia.com';
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ id: 'x' }),
+    });
+    await mailer.send({ ...message, cc: ['otro@x.com'] });
+    const init = (fetchMock.mock.calls[0] as unknown[])[1] as RequestInit;
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(body.cc).toEqual(['otro@x.com']);
+    expect(body.bcc).toEqual(['copia@agencia.com']);
+    expect(body.reply_to).toBe('ventas@agencia.com');
+  });
+
+  it('responde 502 con el mensaje de Resend si rechaza el envío', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: () => Promise.resolve({ message: 'domain not verified' }),
+    });
+    await expect(mailer.send(message)).rejects.toThrow(
+      'Resend rechazó el envío (403): domain not verified',
+    );
+  });
+
+  it('responde 502 aunque la respuesta de error no sea JSON', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: () => Promise.reject(new Error('no json')),
+    });
+    await expect(mailer.send(message)).rejects.toThrow(
+      'Resend rechazó el envío (500)',
+    );
+  });
+
+  it('responde 502 si falla la red', async () => {
+    fetchMock.mockRejectedValue(new Error('ECONNRESET'));
+    await expect(mailer.send(message)).rejects.toThrow(BadGatewayException);
+  });
+});

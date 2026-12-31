@@ -29,6 +29,7 @@ const LIMITED_CLIENT: ApiClient = {
   queryWindowSeconds: 300,
   uploadLimitPerWindow: null,
   uploadWindowSeconds: null,
+  scopes: [],
   createdAt: new Date(),
   updatedAt: new Date(),
 };

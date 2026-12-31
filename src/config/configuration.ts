@@ -54,5 +54,12 @@ export default () => {
         10,
       ),
     },
+    // Spec 12: envío de cotizaciones por email.
+    resend: {
+      apiKey: process.env.RESEND_API_KEY ?? '',
+      from: process.env.QUOTES_EMAIL_FROM ?? '',
+      replyTo: process.env.QUOTES_EMAIL_REPLY_TO ?? '',
+      bcc: process.env.QUOTES_EMAIL_BCC ?? '',
+    },
   };
 };

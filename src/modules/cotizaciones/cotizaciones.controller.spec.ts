@@ -1,0 +1,53 @@
+import { Reflector } from '@nestjs/core';
+import { REQUIRED_SCOPE_KEY } from '../auth/decorators/require-scope.decorator';
+import { CotizacionesController } from './cotizaciones.controller';
+import { CotizacionesService } from './cotizaciones.service';
+
+describe('CotizacionesController', () => {
+  let controller: CotizacionesController;
+  let service: jest.Mocked<
+    Pick<
+      CotizacionesService,
+      'findRecent' | 'findById' | 'create' | 'update' | 'enviar'
+    >
+  >;
+  const dto = {
+    clienteId: 'c1',
+    items: [{ nombre: 'X', cantidad: 1, precioUnitario: 1 }],
+  };
+
+  beforeEach(() => {
+    service = {
+      findRecent: jest.fn().mockResolvedValue([]),
+      findById: jest.fn().mockResolvedValue({ id: 'q1' }),
+      create: jest.fn().mockResolvedValue({ id: 'q1' }),
+      update: jest.fn().mockResolvedValue({ id: 'q1' }),
+      enviar: jest.fn().mockResolvedValue({ id: 'q1' }),
+    };
+    controller = new CotizacionesController(
+      service as unknown as CotizacionesService,
+    );
+  });
+
+  it('exige el scope quotes', () => {
+    expect(
+      new Reflector().get(REQUIRED_SCOPE_KEY, CotizacionesController),
+    ).toBe('quotes');
+  });
+
+  it('list pasa la búsqueda', async () => {
+    await controller.list({ search: '12' });
+    expect(service.findRecent).toHaveBeenCalledWith('12');
+  });
+
+  it('findOne, create, update y enviar delegan', async () => {
+    await controller.findOne('q1');
+    expect(service.findById).toHaveBeenCalledWith('q1');
+    await controller.create(dto);
+    expect(service.create).toHaveBeenCalledWith(dto);
+    await controller.update('q1', dto);
+    expect(service.update).toHaveBeenCalledWith('q1', dto);
+    await controller.enviar('q1', { to: 'a@x.com' });
+    expect(service.enviar).toHaveBeenCalledWith('q1', { to: 'a@x.com' });
+  });
+});
