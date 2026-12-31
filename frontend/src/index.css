@@ -365,6 +365,7 @@ button.secondary:hover:not(:disabled) {
 .cotizaciones input[type='tel'],
 .cotizaciones input[type='number'],
 .cotizaciones input[type='date'],
+.cotizaciones input[type='time'],
 .cotizaciones input:not([type]),
 .cotizaciones select,
 .cotizaciones textarea,
@@ -550,7 +551,49 @@ button.secondary:hover:not(:disabled) {
 }
 
 .lineas-table .col-fecha {
-  width: 150px;
+  width: 170px;
+}
+
+/* Horario de la línea bajo la fecha (spec 16) */
+.linea-horario {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.cotizaciones .linea-horario input[type='time'] {
+  padding: 6px 4px;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.linea-horario span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* Casilla "Incluir recordatorios de calendario" (spec 16) */
+.calendario-check {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.calendario-check small {
+  color: var(--text-muted);
+  font-size: 12px;
+  flex-basis: 100%;
+  padding-left: 24px;
+}
+
+.cotizaciones .pago-envio .checkbox-label {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
+.cotizaciones .pago-envio .checkbox-label input {
+  flex: none;
+  width: 16px;
 }
 
 .lineas-table .col-num {

@@ -1,6 +1,7 @@
 import { QueryRunner, TableColumn } from 'typeorm';
 import { AddHorarioToProductos1798677400000 } from './migrations/1798677400000-AddHorarioToProductos';
 import { SeedHorariosProductos1798677500000 } from './migrations/1798677500000-SeedHorariosProductos';
+import { AddHorarioToCotizacionItems1798677600000 } from './migrations/1798677600000-AddHorarioToCotizacionItems';
 import {
   CITYTOUR_TARDE_SLUG,
   COLUMNAS_COPIADAS,
@@ -60,6 +61,34 @@ describe('AddHorarioToProductos1798677400000', () => {
     await migration.down(runner);
     expect(mock.dropColumn).toHaveBeenCalledWith('productos', 'hora_fin');
     expect(mock.dropColumn).toHaveBeenCalledWith('productos', 'hora_inicio');
+  });
+});
+
+describe('AddHorarioToCotizacionItems1798677600000', () => {
+  it('agrega hora_inicio y hora_fin varchar(5) nullable a cotizacion_items y las quita', async () => {
+    const { runner, mock } = mockRunner(() => undefined);
+    const migration = new AddHorarioToCotizacionItems1798677600000();
+    await migration.up(runner);
+    const [table, columns] = mock.addColumns.mock.calls[0] as [
+      string,
+      TableColumn[],
+    ];
+    expect(table).toBe('cotizacion_items');
+    expect(
+      columns.map((c) => [c.name, c.type, c.length, c.isNullable]),
+    ).toEqual([
+      ['hora_inicio', 'varchar', '5', true],
+      ['hora_fin', 'varchar', '5', true],
+    ]);
+    await migration.down(runner);
+    expect(mock.dropColumn).toHaveBeenCalledWith(
+      'cotizacion_items',
+      'hora_fin',
+    );
+    expect(mock.dropColumn).toHaveBeenCalledWith(
+      'cotizacion_items',
+      'hora_inicio',
+    );
   });
 });
 

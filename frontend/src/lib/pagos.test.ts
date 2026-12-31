@@ -8,7 +8,9 @@ import {
   indicadorPago,
   mensajeWhatsAppPago,
   montoSugerido,
+  nuevoEnvioRecibo,
   parseEmails,
+  payloadEnviarRecibo,
   validarMontoEnlace,
   validarPagoManual,
   whatsappUrl,
@@ -102,5 +104,31 @@ describe('lib/pagos', () => {
   it('parseEmails', () => {
     expect(parseEmails(' a@x.com, b@y.com;c@z.com  ')).toEqual(['a@x.com', 'b@y.com', 'c@z.com']);
     expect(parseEmails('')).toEqual([]);
+  });
+});
+
+describe('envío del recibo con recordatorios (spec 16)', () => {
+  it('nuevoEnvioRecibo marca los recordatorios por defecto solo si hay fechas', () => {
+    expect(nuevoEnvioRecibo('r1', 'ana@x.com', true)).toEqual({
+      reciboId: 'r1',
+      to: 'ana@x.com',
+      cc: '',
+      incluirCalendario: true,
+    });
+    expect(nuevoEnvioRecibo('r1', null, false)).toMatchObject({ to: '', incluirCalendario: false });
+  });
+
+  it('payloadEnviarRecibo incluye incluirCalendario solo si está marcado y hay fechas', () => {
+    const form = { reciboId: 'r1', to: ' ana@x.com ', cc: 'a@x.com, b@x.com', incluirCalendario: true };
+    expect(payloadEnviarRecibo(form, true)).toEqual({
+      to: 'ana@x.com',
+      cc: ['a@x.com', 'b@x.com'],
+      incluirCalendario: true,
+    });
+    expect(payloadEnviarRecibo(form, false)).not.toHaveProperty('incluirCalendario');
+    expect(payloadEnviarRecibo({ ...form, incluirCalendario: false, to: ' ' }, true)).toEqual({
+      to: undefined,
+      cc: ['a@x.com', 'b@x.com'],
+    });
   });
 });

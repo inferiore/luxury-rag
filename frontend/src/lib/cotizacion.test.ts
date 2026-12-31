@@ -12,10 +12,13 @@ import {
   lineaSubtotal,
   nextLineKey,
   parseAmount,
+  payloadEnviarCotizacion,
   round2,
   tieneCambiosSinGuardar,
+  tieneLineasConFecha,
   toUpsertPayload,
   validarDraft,
+  validarHorarioLinea,
   type CotizacionDraft,
   type LineaDraft,
 } from './cotizacion';
@@ -42,6 +45,8 @@ const linea = (over: Partial<LineaDraft> = {}): LineaDraft => ({
   nombre: 'Pao Pao',
   descripcion: '',
   fechaServicio: '',
+  horaInicio: '',
+  horaFin: '',
   cantidad: 1,
   precioUnitario: 100,
   ...over,
@@ -107,6 +112,55 @@ describe('lineaDesdeProducto', () => {
   it('sin fecha deja la fecha vacía', () => {
     expect(lineaDesdeProducto(producto).fechaServicio).toBe('');
   });
+
+  it('copia el horario del producto (spec 16) o lo deja vacío', () => {
+    expect(
+      lineaDesdeProducto({ ...producto, horaInicio: '13:00', horaFin: '17:00' }),
+    ).toMatchObject({ horaInicio: '13:00', horaFin: '17:00' });
+    expect(lineaDesdeProducto(producto)).toMatchObject({ horaInicio: '', horaFin: '' });
+  });
+});
+
+describe('validarHorarioLinea / tieneLineasConFecha', () => {
+  it('acepta vacío, solo inicio o un rango válido', () => {
+    expect(validarHorarioLinea({ horaInicio: '', horaFin: '' }, 1)).toEqual([]);
+    expect(validarHorarioLinea({ horaInicio: '07:30', horaFin: '' }, 1)).toEqual([]);
+    expect(validarHorarioLinea({ horaInicio: '08:00', horaFin: '12:00' }, 1)).toEqual([]);
+  });
+
+  it('rechaza formato inválido y fin no posterior al inicio', () => {
+    expect(validarHorarioLinea({ horaInicio: '8:00', horaFin: '25:00' }, 2)).toEqual([
+      'La hora de inicio de la línea 2 debe tener el formato HH:MM (24 h).',
+      'La hora de fin de la línea 2 debe tener el formato HH:MM (24 h).',
+    ]);
+    expect(validarHorarioLinea({ horaInicio: '12:00', horaFin: '12:00' }, 3)).toEqual([
+      'En la línea 3 la hora de fin debe ser posterior a la de inicio.',
+    ]);
+  });
+
+  it('validarDraft incluye los errores de horario', () => {
+    expect(
+      validarDraft(draft({ lineas: [linea({ horaInicio: '17:00', horaFin: '13:00' })] })),
+    ).toEqual(['En la línea 1 la hora de fin debe ser posterior a la de inicio.']);
+  });
+
+  it('payloadEnviarCotizacion agrega incluirCalendario solo si se marcó y hay fechas', () => {
+    const conFecha = [{ fechaServicio: '2027-01-10' }];
+    expect(payloadEnviarCotizacion('a@x.com', true, conFecha)).toEqual({
+      to: 'a@x.com',
+      incluirCalendario: true,
+    });
+    expect(payloadEnviarCotizacion('a@x.com', false, conFecha)).toEqual({ to: 'a@x.com' });
+    expect(payloadEnviarCotizacion('a@x.com', true, [{ fechaServicio: '' }])).toEqual({
+      to: 'a@x.com',
+    });
+  });
+
+  it('tieneLineasConFecha', () => {
+    expect(tieneLineasConFecha([{ fechaServicio: '' }])).toBe(false);
+    expect(tieneLineasConFecha([{ fechaServicio: '' }, { fechaServicio: '2027-01-10' }])).toBe(true);
+    expect(tieneLineasConFecha([])).toBe(false);
+  });
 });
 
 describe('validarDraft', () => {
@@ -146,7 +200,15 @@ describe('toUpsertPayload', () => {
           fechaEmision: '2027-01-01',
           descuento: 10,
           observaciones: '  pago 50%  ',
-          lineas: [linea({ nombre: ' Pao ', descripcion: ' ', fechaServicio: '2027-01-05' })],
+          lineas: [
+            linea({
+              nombre: ' Pao ',
+              descripcion: ' ',
+              fechaServicio: '2027-01-05',
+              horaInicio: '08:00',
+              horaFin: '12:00',
+            }),
+          ],
         }),
       ),
     ).toEqual({
@@ -161,6 +223,8 @@ describe('toUpsertPayload', () => {
           nombre: 'Pao',
           descripcion: null,
           fechaServicio: '2027-01-05',
+          horaInicio: '08:00',
+          horaFin: '12:00',
           cantidad: 1,
           precioUnitario: 100,
         },
@@ -173,6 +237,7 @@ describe('toUpsertPayload', () => {
     expect(payload).not.toHaveProperty('fechaEmision');
     expect(payload.observaciones).toBeNull();
     expect(payload.items[0].fechaServicio).toBeNull();
+    expect(payload.items[0]).toMatchObject({ horaInicio: null, horaFin: null });
   });
 
   it('falla sin cliente', () => {
@@ -195,14 +260,15 @@ describe('draftDesdeCotizacion', () => {
       observaciones: null,
       items: [
         { orden: 1, nombre: 'B', productoId: null, producto: null, descripcion: null, fechaServicio: null, cantidad: 1, precioUnitario: 2 },
-        { orden: 0, nombre: 'A', productoId: 'p1', producto, descripcion: 'd', fechaServicio: '2027-01-02', cantidad: 2, precioUnitario: 1 },
+        { orden: 0, nombre: 'A', productoId: 'p1', producto, descripcion: 'd', fechaServicio: '2027-01-02', horaInicio: '13:00', horaFin: '17:00', cantidad: 2, precioUnitario: 1 },
       ],
     } as unknown as CotizacionDto;
 
     const d = draftDesdeCotizacion(cotizacion);
     expect(d).toMatchObject({ id: 'q1', numero: 7, estado: 'enviada', observaciones: '', cliente });
     expect(d.lineas.map((l) => l.nombre)).toEqual(['A', 'B']);
-    expect(d.lineas[1]).toMatchObject({ descripcion: '', fechaServicio: '' });
+    expect(d.lineas[1]).toMatchObject({ descripcion: '', fechaServicio: '', horaInicio: '', horaFin: '' });
+    expect(d.lineas[0]).toMatchObject({ horaInicio: '13:00', horaFin: '17:00' });
   });
 
   it('tolera cotización sin items ni cliente', () => {
@@ -245,6 +311,8 @@ describe('firmaDraft / tieneCambiosSinGuardar', () => {
     expect(firmaDraft(draft({ fechaEmision: '2027-01-01' }))).not.toBe(base);
     expect(firmaDraft(draft({ descuento: 1 }))).not.toBe(base);
     expect(firmaDraft(draft({ lineas: [linea({ cantidad: 2 })] }))).not.toBe(base);
+    expect(firmaDraft(draft({ lineas: [linea({ horaInicio: '08:00' })] }))).not.toBe(base);
+    expect(firmaDraft(draft({ lineas: [linea({ horaFin: '12:00' })] }))).not.toBe(base);
     expect(firmaDraft(draft({ lineas: [] }))).not.toBe(base);
   });
 

@@ -79,7 +79,7 @@ el resto del usuario).
 | POST | `/pagos/:id/verificar` | Consulta a Bold. Idempotente: si ya está `pagado` no consulta ni crea otro recibo (lo emite si faltara). Concurrencia: el cambio de estado es condicional (`WHERE estado IN …`) y `pago_id` único en recibos. |
 | POST | `/pagos/:id/anular` | **Solo admin** (`@Roles('admin')`). |
 | GET | `/recibos/:id/pdf` | Descarga `Recibo-012.pdf`. |
-| POST | `/recibos/:id/enviar` | `{ to?, cc? }`; por defecto al email del cliente. Adjunta el PDF; registra `enviado_at`/`enviado_a`. Si el PDF o el email fallan no se marca enviado. |
+| POST | `/recibos/:id/enviar` | `{ to?, cc?, incluirCalendario? }`; por defecto al email del cliente. Con `incluirCalendario` adjunta el `.ics` del itinerario (spec 16; el frontend la marca por defecto). Adjunta el PDF; registra `enviado_at`/`enviado_a`. Si el PDF o el email fallan no se marca enviado. |
 
 `GET /cotizaciones` (listado) agrega `pagado` y `saldo` por cotización.
 

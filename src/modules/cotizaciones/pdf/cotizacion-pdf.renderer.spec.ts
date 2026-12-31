@@ -213,6 +213,52 @@ describe('cotizacion-pdf.renderer', () => {
     ).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it('pdfContentHash cambia si cambia el horario de una línea (spec 16)', () => {
+    const base = pdfContentHash(cotizacion());
+    expect(
+      pdfContentHash(cotizacion({ items: [item({ horaInicio: '08:00' })] })),
+    ).not.toBe(pdfContentHash(cotizacion({ items: [item()] })));
+    expect(
+      pdfContentHash(
+        cotizacion({
+          items: [item({ horaInicio: '08:00', horaFin: '12:00' })],
+        }),
+      ),
+    ).not.toBe(
+      pdfContentHash(
+        cotizacion({
+          items: [item({ horaInicio: '08:00', horaFin: '11:00' })],
+        }),
+      ),
+    );
+    expect(base).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('dibuja el horario de la línea bajo la fecha (spec 16)', async () => {
+    const textos = await textosDibujados(
+      cotizacion({
+        items: [
+          item({ nombre: 'City Tour', horaInicio: '08:00', horaFin: '12:00' }),
+          item({
+            orden: 1,
+            nombre: 'City Tour',
+            horaInicio: '13:00',
+            horaFin: '17:00',
+          }),
+          item({
+            orden: 2,
+            nombre: 'Sin fecha',
+            fechaServicio: null,
+            horaInicio: '07:30',
+          }),
+        ],
+      }),
+    );
+    expect(textos).toEqual(
+      expect.arrayContaining(['8:00–12:00', '13:00–17:00', 'desde 7:30']),
+    );
+  });
+
   it('loadPdfAssets lee fuentes y logo una sola vez', () => {
     const a = loadPdfAssets();
     expect(loadPdfAssets()).toBe(a);

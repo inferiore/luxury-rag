@@ -1,5 +1,6 @@
 import type {
   CotizacionDto,
+  EnviarReciboPayload,
   EstadoPago,
   MetodoPago,
   PagoDto,
@@ -121,4 +122,34 @@ export function parseEmails(value: string): string[] {
     .split(/[,;\s]+/)
     .map((e) => e.trim())
     .filter(Boolean);
+}
+
+/** Formulario de envío del recibo por email. */
+export interface EnvioReciboForm {
+  reciboId: string;
+  to: string;
+  cc: string;
+  /** Spec 16: marcado por defecto (el envío del recibo es después del pago). */
+  incluirCalendario: boolean;
+}
+
+/** Estado inicial del formulario: al cliente y con recordatorios si hay fechas. */
+export function nuevoEnvioRecibo(
+  reciboId: string,
+  clienteEmail: string | null,
+  hayFechas: boolean,
+): EnvioReciboForm {
+  return { reciboId, to: clienteEmail ?? '', cc: '', incluirCalendario: hayFechas };
+}
+
+/**
+ * Cuerpo de POST /recibos/:id/enviar. `incluirCalendario` solo va si se puede
+ * agendar algo (hay líneas con fecha) y la casilla está marcada.
+ */
+export function payloadEnviarRecibo(form: EnvioReciboForm, hayFechas: boolean): EnviarReciboPayload {
+  return {
+    to: form.to.trim() || undefined,
+    cc: parseEmails(form.cc),
+    ...(hayFechas && form.incluirCalendario ? { incluirCalendario: true } : {}),
+  };
 }

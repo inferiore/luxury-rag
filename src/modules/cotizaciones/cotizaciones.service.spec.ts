@@ -128,6 +128,8 @@ describe('CotizacionesService', () => {
           nombre: 'Pao Pao',
           descripcion: null,
           fechaServicio: null,
+          horaInicio: null,
+          horaFin: null,
           cantidad: 2,
           precioUnitario: 390000,
           subtotal: 780000,
@@ -159,6 +161,75 @@ describe('CotizacionesService', () => {
         nombre: 'Pao Pao (VIP)',
         fechaServicio: '2027-02-10',
       });
+    });
+
+    it('copia el horario del producto si la línea no lo trae (spec 16)', async () => {
+      productos.findManyByIds.mockResolvedValue(
+        new Map([
+          [
+            PRODUCTO_ID,
+            {
+              id: PRODUCTO_ID,
+              nombre: 'City Tour',
+              horaInicio: '13:00',
+              horaFin: '17:00',
+            } as Producto,
+          ],
+        ]),
+      );
+      await service.create(dto());
+      const [, items] = repository.createWithItems.mock.calls[0];
+      expect(items[0]).toMatchObject({ horaInicio: '13:00', horaFin: '17:00' });
+    });
+
+    it('respeta el horario editado en la línea, y null = sin hora', async () => {
+      productos.findManyByIds.mockResolvedValue(
+        new Map([
+          [
+            PRODUCTO_ID,
+            {
+              id: PRODUCTO_ID,
+              nombre: 'City Tour',
+              horaInicio: '08:00',
+              horaFin: '12:00',
+            } as Producto,
+          ],
+        ]),
+      );
+      await service.create(
+        dto({
+          items: [
+            {
+              productoId: PRODUCTO_ID,
+              horaInicio: '09:30',
+              horaFin: null,
+              cantidad: 1,
+              precioUnitario: 1,
+            },
+          ],
+        }),
+      );
+      const [, items] = repository.createWithItems.mock.calls[0];
+      expect(items[0]).toMatchObject({ horaInicio: '09:30', horaFin: null });
+    });
+
+    it('rechaza una línea cuyo fin no es posterior al inicio', async () => {
+      await expect(
+        service.create(
+          dto({
+            items: [
+              {
+                productoId: PRODUCTO_ID,
+                horaInicio: '12:00',
+                horaFin: '08:00',
+                cantidad: 1,
+                precioUnitario: 1,
+              },
+            ],
+          }),
+        ),
+      ).rejects.toThrow('La línea 1: la hora de fin debe ser posterior');
+      expect(repository.createWithItems).not.toHaveBeenCalled();
     });
 
     it('acepta líneas libres sin producto si traen nombre', async () => {
@@ -225,7 +296,91 @@ describe('CotizacionesService', () => {
     });
   });
 
+  describe('obtenerCalendario', () => {
+    it('genera el .ics con un evento por línea con fecha', async () => {
+      repository.findById.mockResolvedValue(
+        cotizacion({
+          numero: 7,
+          items: [
+            {
+              orden: 0,
+              nombre: 'City Tour',
+              fechaServicio: '2027-01-10',
+              horaInicio: '08:00',
+              horaFin: '12:00',
+            },
+            { orden: 1, nombre: 'Sin fecha', fechaServicio: null },
+          ] as Cotizacion['items'],
+        }),
+      );
+      const cal = await service.obtenerCalendario('q1');
+      expect(cal.filename).toBe('itinerario-007.ics');
+      expect(cal.eventos).toHaveLength(1);
+      expect(cal.content.toString('utf8')).toContain(
+        'DTSTART:20270110T130000Z',
+      );
+    });
+
+    it('400 si ninguna línea tiene fecha', async () => {
+      await expect(service.obtenerCalendario('q1')).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('404 si la cotización no existe', async () => {
+      repository.findById.mockResolvedValue(null);
+      await expect(service.obtenerCalendario('x')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
   describe('enviar', () => {
+    const conFecha = () =>
+      cotizacion({
+        items: [
+          {
+            orden: 0,
+            nombre: 'City Tour',
+            fechaServicio: '2027-01-10',
+            horaInicio: '13:00',
+            horaFin: '17:00',
+          },
+        ] as Cotizacion['items'],
+      });
+
+    it('con incluirCalendario adjunta el .ics y agrega los botones de Google', async () => {
+      repository.findById.mockResolvedValue(conFecha());
+      await service.enviar('q1', { incluirCalendario: true });
+      const msg = mailer.send.mock.calls[0][0];
+      expect(msg.attachments).toHaveLength(2);
+      expect(msg.attachments![1]).toMatchObject({
+        filename: 'itinerario-001.ics',
+        contentType: 'text/calendar; charset=utf-8; method=PUBLISH',
+      });
+      expect(msg.attachments![1].content.toString('utf8')).toContain(
+        'BEGIN:VCALENDAR',
+      );
+      expect(msg.html).toContain('+ Google Calendar');
+      expect(msg.html).toContain('calendar.google.com/calendar/render');
+      expect(msg.text).toContain('Recordatorios de calendario');
+    });
+
+    it('sin incluirCalendario no adjunta el .ics (por defecto)', async () => {
+      repository.findById.mockResolvedValue(conFecha());
+      await service.enviar('q1', {});
+      const msg = mailer.send.mock.calls[0][0];
+      expect(msg.attachments).toHaveLength(1);
+      expect(msg.html).not.toContain('Google Calendar');
+    });
+
+    it('con incluirCalendario pero sin líneas con fecha envía solo el PDF', async () => {
+      await service.enviar('q1', { incluirCalendario: true });
+      const msg = mailer.send.mock.calls[0][0];
+      expect(msg.attachments).toHaveLength(1);
+      expect(repository.markSent).toHaveBeenCalled();
+    });
+
     it('envía al email del cliente y marca como enviada', async () => {
       await service.enviar('q1', {});
       const msg = mailer.send.mock.calls[0][0];

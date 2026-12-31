@@ -41,6 +41,13 @@ export class CotizacionItem {
   @Column({ name: 'fecha_servicio', type: 'date', nullable: true })
   fechaServicio: string | null;
 
+  /** Horario "HH:MM" 24 h copiado del producto y editable por línea (spec 16). */
+  @Column({ name: 'hora_inicio', type: 'varchar', length: 5, nullable: true })
+  horaInicio: string | null;
+
+  @Column({ name: 'hora_fin', type: 'varchar', length: 5, nullable: true })
+  horaFin: string | null;
+
   @Column({ type: 'int', default: 1 })
   cantidad: number;
 

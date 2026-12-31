@@ -36,6 +36,7 @@ import {
 } from './pagos-calculos';
 import { PagosRepository } from './pagos.repository';
 import { buildReciboEmail } from './recibo/recibo-email.template';
+import { calendarioParaEmail } from '../cotizaciones/calendario/calendario-email';
 import { ReciboPdf, ReciboPdfService } from './recibo/recibo-pdf.service';
 
 export interface ReciboPublico {
@@ -315,11 +316,18 @@ export class PagosService {
     }
     // Si el PDF no se puede generar no se envía nada ni se marca enviado.
     const pdf = await this.reciboPdf.obtener(recibo, recibo.pago!, cotizacion);
+    // Spec 16: recordatorios opcionales del itinerario (sin fechas, no hay .ics).
+    const calendario = dto.incluirCalendario
+      ? calendarioParaEmail(cotizacion)
+      : null;
     await this.mailer.send({
       to,
       cc: dto.cc,
-      ...buildReciboEmail(recibo, cotizacion),
-      attachments: [{ filename: pdf.filename, content: pdf.content }],
+      ...buildReciboEmail(recibo, cotizacion, calendario?.seccion),
+      attachments: [
+        { filename: pdf.filename, content: pdf.content },
+        ...(calendario ? [calendario.adjunto] : []),
+      ],
     });
     const destinatarios = [to, ...(dto.cc ?? [])].join(', ').slice(0, 500);
     await this.repository.markReciboSent(recibo.id, destinatarios, new Date());

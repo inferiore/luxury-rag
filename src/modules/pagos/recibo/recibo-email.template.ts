@@ -2,6 +2,7 @@ import {
   escapeHtml,
   formatMoney,
   formatNumero,
+  type SeccionEmail,
 } from '../../cotizaciones/cotizacion-email.template';
 import type { Cotizacion } from '../../cotizaciones/entities/cotizacion.entity';
 import type { ReciboCaja } from '../entities/recibo-caja.entity';
@@ -23,13 +24,17 @@ export interface ReciboEmail {
   text: string;
 }
 
-/** Asunto, HTML y texto del email que acompaña al recibo de caja en PDF. */
+/**
+ * Asunto, HTML y texto del email que acompaña al recibo de caja en PDF.
+ * `extra` (recordatorios de calendario, spec 16) va después del saldo.
+ */
 export function buildReciboEmail(
   recibo: Pick<
     ReciboCaja,
     'numero' | 'monto' | 'saldoPendiente' | 'concepto' | 'fecha'
   >,
   cotizacion: Pick<Cotizacion, 'tipo' | 'numero' | 'moneda' | 'cliente'>,
+  extra?: SeccionEmail,
 ): ReciboEmail {
   const numero = formatNumero(recibo.numero);
   const esItinerario = cotizacion.tipo === 'itinerario';
@@ -68,7 +73,7 @@ export function buildReciboEmail(
             <div><strong>Concepto:</strong> ${escapeHtml(recibo.concepto)}</div>
             <div><strong>Fecha:</strong> ${escapeHtml(recibo.fecha)}</div>
           </div>
-          <p style="margin:20px 0 0;font-size:14px;">${escapeHtml(saldoTexto)}</p>
+          <p style="margin:20px 0 0;font-size:14px;">${escapeHtml(saldoTexto)}</p>${extra?.html ?? ''}
         </td></tr>
         <tr><td style="background:${C.midnight};padding:16px 32px;text-align:center;color:${C.goldenLight};font-size:12px;">
           Luxury Horizon · <a href="https://luxuryhorizon.lat" style="color:${C.goldenLight};">luxuryhorizon.lat</a> · WhatsApp +57 312 632 2306
@@ -85,6 +90,7 @@ export function buildReciboEmail(
     `Concepto: ${recibo.concepto}`,
     `Fecha: ${recibo.fecha}`,
     saldoTexto,
+    ...(extra?.text ?? []),
   ].join('\n');
 
   return { subject, html, text };

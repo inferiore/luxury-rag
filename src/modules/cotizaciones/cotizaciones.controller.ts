@@ -15,6 +15,7 @@ import { SearchQueryDto } from '../../common/dto/search-query.dto';
 import { CotizacionesService, CotizacionListada } from './cotizaciones.service';
 import { EnviarCotizacionDto, UpsertCotizacionDto } from './dto/cotizacion.dto';
 import { Cotizacion } from './entities/cotizacion.entity';
+import { ICS_CONTENT_TYPE } from './calendario/calendario-email';
 
 @Controller('cotizaciones')
 export class CotizacionesController {
@@ -36,6 +37,20 @@ export class CotizacionesController {
     const { filename, content } = await this.cotizacionesService.obtenerPdf(id);
     return new StreamableFile(content, {
       type: 'application/pdf',
+      disposition: `attachment; filename="${filename}"`,
+      length: content.length,
+    });
+  }
+
+  /** Spec 16: recordatorios del itinerario (.ics) para Google, Outlook y Apple. */
+  @Get(':id/calendario.ics')
+  async calendario(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StreamableFile> {
+    const { filename, content } =
+      await this.cotizacionesService.obtenerCalendario(id);
+    return new StreamableFile(content, {
+      type: ICS_CONTENT_TYPE,
       disposition: `attachment; filename="${filename}"`,
       length: content.length,
     });

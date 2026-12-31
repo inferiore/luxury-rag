@@ -58,4 +58,13 @@ describe('pagos.dto', () => {
       'cc',
     ]);
   });
+
+  it('EnviarReciboDto: incluirCalendario opcional y booleano (spec 16)', async () => {
+    expect(
+      await errores(EnviarReciboDto, { incluirCalendario: false }),
+    ).toEqual([]);
+    expect(await errores(EnviarReciboDto, { incluirCalendario: 1 })).toEqual([
+      'incluirCalendario',
+    ]);
+  });
 });

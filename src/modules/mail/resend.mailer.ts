@@ -11,6 +11,8 @@ const RESEND_TIMEOUT_MS = 15_000;
 export interface MailAttachment {
   filename: string;
   content: Buffer;
+  /** MIME explícito (p. ej. `text/calendar` para el .ics); si falta, Resend lo deduce del nombre. */
+  contentType?: string;
 }
 
 export interface MailMessage {
@@ -71,6 +73,7 @@ export class ResendMailer {
       payload.attachments = message.attachments.map((a) => ({
         filename: a.filename,
         content: a.content.toString('base64'),
+        ...(a.contentType ? { content_type: a.contentType } : {}),
       }));
     }
 

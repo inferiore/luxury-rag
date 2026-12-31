@@ -74,10 +74,14 @@ export function filenameFromDisposition(header: string | null, fallback: string)
 }
 
 /**
- * Descarga binaria (PDF) con la cookie de sesión. Errores como ApiError
+ * Descarga binaria (PDF, .ics) con la cookie de sesión. Errores como ApiError
  * (401 → login). `fallback` es el nombre si no viene Content-Disposition.
  */
-export async function descargarArchivo(path: string, fallback: string): Promise<ArchivoDescargado> {
+export async function descargarArchivo(
+  path: string,
+  fallback: string,
+  etiqueta = 'el PDF',
+): Promise<ArchivoDescargado> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, { credentials: CREDENTIALS });
@@ -92,7 +96,7 @@ export async function descargarArchivo(path: string, fallback: string): Promise<
       // sin JSON: mensaje genérico
     }
     throw new ApiError(
-      backendMessage(parsed, `Error ${response.status} al descargar el PDF.`),
+      backendMessage(parsed, `Error ${response.status} al descargar ${etiqueta}.`),
       response.status,
       true,
     );
@@ -109,4 +113,16 @@ export async function descargarArchivo(path: string, fallback: string): Promise<
  */
 export function descargarCotizacionPdf(id: string): Promise<ArchivoDescargado> {
   return descargarArchivo(`/cotizaciones/${encodeURIComponent(id)}/pdf`, 'cotizacion.pdf');
+}
+
+/**
+ * GET /cotizaciones/:id/calendario.ics — recordatorios del itinerario para
+ * Google Calendar, Outlook o Apple (spec 16).
+ */
+export function descargarCalendarioIcs(id: string): Promise<ArchivoDescargado> {
+  return descargarArchivo(
+    `/cotizaciones/${encodeURIComponent(id)}/calendario.ics`,
+    'itinerario.ics',
+    'el calendario',
+  );
 }

@@ -133,6 +133,34 @@ describe('ResendMailer', () => {
     ]);
   });
 
+  it('envía content_type solo en los adjuntos que lo traen (.ics)', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ id: 'em_1' }),
+    });
+    await mailer.send({
+      ...message,
+      attachments: [
+        { filename: 'Cotizacion-007.pdf', content: Buffer.from('%PDF') },
+        {
+          filename: 'itinerario-007.ics',
+          content: Buffer.from('BEGIN:VCALENDAR'),
+          contentType: 'text/calendar; charset=utf-8; method=PUBLISH',
+        },
+      ],
+    });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(init.body as string) as {
+      attachments: Record<string, unknown>[];
+    };
+    expect(body.attachments[0]).not.toHaveProperty('content_type');
+    expect(body.attachments[1]).toEqual({
+      filename: 'itinerario-007.ics',
+      content: Buffer.from('BEGIN:VCALENDAR').toString('base64'),
+      content_type: 'text/calendar; charset=utf-8; method=PUBLISH',
+    });
+  });
+
   it('omite attachments si la lista está vacía', async () => {
     fetchMock.mockResolvedValue({
       ok: true,

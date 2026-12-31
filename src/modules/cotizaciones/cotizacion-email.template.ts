@@ -1,5 +1,6 @@
 import type { Cotizacion } from './entities/cotizacion.entity';
 import type { CotizacionItem } from './entities/cotizacion-item.entity';
+import { textoHorario } from '../productos/horario';
 
 export const AGENCY_WHATSAPP = '573126322306';
 const LOGO_URL = 'https://luxuryhorizon.lat/biolink/assest/logo.jpeg';
@@ -14,6 +15,12 @@ const C = {
   border: '#e5e0d0',
   cream: '#faf8f2',
 };
+
+/** Bloque opcional que se agrega a un email (HTML + líneas de texto plano). */
+export interface SeccionEmail {
+  html: string;
+  text: string[];
+}
 
 export interface CotizacionEmail {
   subject: string;
@@ -71,6 +78,14 @@ export function ordenarItems(
   });
 }
 
+/** Horario bajo la fecha en la tabla del email (spec 16). */
+function horarioHtml(item: CotizacionItem): string {
+  const horario = textoHorario(item.horaInicio, item.horaFin);
+  return horario
+    ? `<div style="color:${C.golden};font-weight:600;margin-top:2px;">${escapeHtml(horario)}</div>`
+    : '';
+}
+
 function itemDetalleHtml(item: CotizacionItem, esItinerario: boolean): string {
   const parts: string[] = [];
   if (item.descripcion) {
@@ -96,8 +111,25 @@ function itemDetalleHtml(item: CotizacionItem, esItinerario: boolean): string {
   return parts.join('');
 }
 
-/** Construye asunto, HTML y texto plano del email de una cotización con cliente, items y productos cargados. */
-export function buildCotizacionEmail(cotizacion: Cotizacion): CotizacionEmail {
+/** Fecha y horario de la línea para el texto plano: "sáb. 10 de ene. de 2027 8:00–12:00". */
+function cuandoTexto(item: CotizacionItem): string {
+  return [
+    formatFecha(item.fechaServicio) || 'Sin fecha',
+    textoHorario(item.horaInicio, item.horaFin),
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * Construye asunto, HTML y texto plano del email de una cotización con
+ * cliente, items y productos cargados. `extra` (p. ej. recordatorios de
+ * calendario, spec 16) se agrega antes del botón de WhatsApp.
+ */
+export function buildCotizacionEmail(
+  cotizacion: Cotizacion,
+  extra?: SeccionEmail,
+): CotizacionEmail {
   const esItinerario = cotizacion.tipo === 'itinerario';
   const etiqueta = esItinerario ? 'Itinerario' : 'Cotización';
   const numero = formatNumero(cotizacion.numero);
@@ -116,7 +148,7 @@ export function buildCotizacionEmail(cotizacion: Cotizacion): CotizacionEmail {
     .map(
       (item) => `
         <tr>
-          <td style="padding:12px 8px;border-bottom:1px solid ${C.border};font-size:13px;white-space:nowrap;vertical-align:top;">${escapeHtml(formatFecha(item.fechaServicio)) || '—'}</td>
+          <td style="padding:12px 8px;border-bottom:1px solid ${C.border};font-size:13px;white-space:nowrap;vertical-align:top;">${escapeHtml(formatFecha(item.fechaServicio)) || '—'}${horarioHtml(item)}</td>
           <td style="padding:12px 8px;border-bottom:1px solid ${C.border};vertical-align:top;">
             <div style="font-weight:600;color:${C.midnight};">${escapeHtml(item.nombre)}</div>
             ${itemDetalleHtml(item, esItinerario)}
@@ -192,7 +224,7 @@ export function buildCotizacionEmail(cotizacion: Cotizacion): CotizacionEmail {
             ${descuentoRow}
             <tr><td style="padding:10px 8px;border-top:2px solid ${C.golden};font-weight:700;color:${C.midnight};">Total</td><td style="padding:10px 8px;border-top:2px solid ${C.golden};text-align:right;font-weight:700;font-size:16px;color:${C.midnight};">${money(cotizacion.total)}</td></tr>
           </table>
-          ${observaciones}
+          ${observaciones}${extra?.html ?? ''}
         </td></tr>
         <tr><td align="center" style="padding:32px;">
           <a href="${waUrl}" style="display:inline-block;background:#1A9E50;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:999px;font-weight:600;font-size:14px;">Confirmar por WhatsApp</a>
@@ -214,7 +246,7 @@ export function buildCotizacionEmail(cotizacion: Cotizacion): CotizacionEmail {
     '',
     ...items.map(
       (i) =>
-        `- ${formatFecha(i.fechaServicio) || 'Sin fecha'} · ${i.nombre} · ${i.cantidad} × ${money(i.precioUnitario)} = ${money(i.subtotal)}`,
+        `- ${cuandoTexto(i)} · ${i.nombre} · ${i.cantidad} × ${money(i.precioUnitario)} = ${money(i.subtotal)}`,
     ),
     '',
     `Subtotal: ${money(cotizacion.subtotal)}`,
@@ -225,6 +257,7 @@ export function buildCotizacionEmail(cotizacion: Cotizacion): CotizacionEmail {
     ...(cotizacion.observaciones
       ? ['', `Observaciones: ${cotizacion.observaciones}`]
       : []),
+    ...(extra?.text ?? []),
     '',
     `Confirmar por WhatsApp: ${waUrl}`,
   ].join('\n');

@@ -64,7 +64,59 @@ describe('UpsertCotizacionDto', () => {
   });
 });
 
+describe('UpsertCotizacionDto — horario de la línea (spec 16)', () => {
+  it('acepta HH:MM 24 h y convierte "" en null; undefined se conserva', async () => {
+    const dto = plainToInstance(UpsertCotizacionDto, {
+      clienteId: CLIENTE,
+      items: [
+        {
+          nombre: 'A',
+          horaInicio: '08:00',
+          horaFin: '',
+          cantidad: 1,
+          precioUnitario: 1,
+        },
+        { nombre: 'B', cantidad: 1, precioUnitario: 1 },
+      ],
+    });
+    expect(await validate(dto)).toHaveLength(0);
+    expect(dto.items[0].horaInicio).toBe('08:00');
+    expect(dto.items[0].horaFin).toBeNull();
+    expect(dto.items[1].horaInicio).toBeUndefined();
+  });
+
+  it('rechaza horas fuera de formato', async () => {
+    const errors = await check({
+      clienteId: CLIENTE,
+      items: [
+        {
+          nombre: 'X',
+          horaInicio: '8:00',
+          horaFin: '24:00',
+          cantidad: 1,
+          precioUnitario: 1,
+        },
+      ],
+    });
+    expect(errors).toEqual(
+      expect.arrayContaining(['items.0.horaInicio', 'items.0.horaFin']),
+    );
+  });
+});
+
 describe('EnviarCotizacionDto', () => {
+  it('incluirCalendario es opcional y booleano', async () => {
+    expect(
+      await validate(
+        plainToInstance(EnviarCotizacionDto, { incluirCalendario: true }),
+      ),
+    ).toHaveLength(0);
+    const errors = await validate(
+      plainToInstance(EnviarCotizacionDto, { incluirCalendario: 'si' }),
+    );
+    expect(errors.map((e) => e.property)).toEqual(['incluirCalendario']);
+  });
+
   it('acepta vacío y valida emails', async () => {
     expect(
       await validate(plainToInstance(EnviarCotizacionDto, {})),

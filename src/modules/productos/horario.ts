@@ -49,3 +49,22 @@ export function parseHoraDeTexto(
   }
   return `${String(hora).padStart(2, '0')}:${minutos}`;
 }
+
+/** "08:00" → "8:00" (sin cero a la izquierda en la hora). */
+export function horaCorta(hora: string): string {
+  return hora.replace(/^0(\d)/, '$1');
+}
+
+/**
+ * Texto del horario para mostrar (spec 16, igual que el frontend):
+ * "8:00–12:00", "desde 7:30", "hasta 12:00" o null si no hay horas.
+ */
+export function textoHorario(
+  inicio: string | null | undefined,
+  fin: string | null | undefined,
+): string | null {
+  if (inicio && fin) return `${horaCorta(inicio)}–${horaCorta(fin)}`;
+  if (inicio) return `desde ${horaCorta(inicio)}`;
+  if (fin) return `hasta ${horaCorta(fin)}`;
+  return null;
+}

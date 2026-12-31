@@ -3,6 +3,7 @@ import { blobResponse, fetchCall, installFetch, jsonResponse } from '../test/moc
 import { createCliente, listClientes, searchClientes, updateCliente } from './clientes';
 import { API_BASE_URL } from './config';
 import {
+  descargarCalendarioIcs,
   descargarCotizacionPdf,
   enviarCotizacion,
   filenameFromDisposition,
@@ -138,6 +139,52 @@ describe('api/cotizaciones', () => {
       path: '/cotizaciones/q1/enviar',
       method: 'POST',
       body: { to: 'a@x.com' },
+    });
+  });
+
+  it('enviarCotizacion con recordatorios de calendario (spec 16)', async () => {
+    await enviarCotizacion('q1', { to: 'a@x.com', incluirCalendario: true });
+    expect(lastCall()).toEqual({
+      path: '/cotizaciones/q1/enviar',
+      method: 'POST',
+      body: { to: 'a@x.com', incluirCalendario: true },
+    });
+  });
+});
+
+describe('descargarCalendarioIcs', () => {
+  it('descarga el .ics con la cookie y el nombre del backend', async () => {
+    const blob = new Blob(['BEGIN:VCALENDAR'], { type: 'text/calendar' });
+    fetchMock.mockResolvedValueOnce(
+      blobResponse(blob, { 'Content-Disposition': 'attachment; filename="itinerario-007.ics"' }),
+    );
+    await expect(descargarCalendarioIcs('q 1')).resolves.toEqual({
+      blob,
+      filename: 'itinerario-007.ics',
+    });
+    const { url, init } = fetchCall(fetchMock);
+    expect(url).toBe(`${API_BASE_URL}/cotizaciones/q%201/calendario.ics`);
+    expect(init.credentials).toBe('include');
+  });
+
+  it('sin Content-Disposition usa itinerario.ics', async () => {
+    fetchMock.mockResolvedValueOnce(blobResponse(new Blob(['x'])));
+    await expect(descargarCalendarioIcs('q1')).resolves.toMatchObject({
+      filename: 'itinerario.ics',
+    });
+  });
+
+  it('propaga el 400 del backend y usa un mensaje propio si no hay JSON', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ message: 'La cotización no tiene líneas con fecha de servicio' }, 400),
+    );
+    await expect(descargarCalendarioIcs('q1')).rejects.toMatchObject({
+      message: 'La cotización no tiene líneas con fecha de servicio',
+      status: 400,
+    });
+    fetchMock.mockResolvedValueOnce(blobResponse(new Blob([]), {}, 500));
+    await expect(descargarCalendarioIcs('q1')).rejects.toMatchObject({
+      message: 'Error 500 al descargar el calendario.',
     });
   });
 });

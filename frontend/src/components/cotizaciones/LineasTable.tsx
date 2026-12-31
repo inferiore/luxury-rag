@@ -20,7 +20,7 @@ export function LineasTable() {
       <table className="data-table lineas-table">
         <thead>
           <tr>
-            <th className="col-fecha">Fecha</th>
+            <th className="col-fecha">Fecha y horario</th>
             <th>Servicio</th>
             <th className="col-num">Cant.</th>
             <th className="col-money">Precio unit.</th>
@@ -40,6 +40,22 @@ export function LineasTable() {
                     value={l.fechaServicio}
                     onChange={(e) => actualizar(l.key, { fechaServicio: e.target.value })}
                   />
+                  {/* Horario copiado del tour y editable (spec 16) */}
+                  <div className="linea-horario" title="Horario (opcional)">
+                    <input
+                      type="time"
+                      aria-label={`Hora de inicio de la línea ${index + 1}`}
+                      value={l.horaInicio}
+                      onChange={(e) => actualizar(l.key, { horaInicio: e.target.value })}
+                    />
+                    <span aria-hidden="true">–</span>
+                    <input
+                      type="time"
+                      aria-label={`Hora de fin de la línea ${index + 1}`}
+                      value={l.horaFin}
+                      onChange={(e) => actualizar(l.key, { horaFin: e.target.value })}
+                    />
+                  </div>
                 </td>
                 <td>
                   <input

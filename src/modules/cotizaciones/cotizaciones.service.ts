@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { ClientesService } from '../clientes/clientes.service';
 import { ProductosService } from '../productos/productos.service';
+import { horarioValido } from '../productos/horario';
 import { buildCotizacionEmail } from './cotizacion-email.template';
+import { CalendarioGenerado, generarCalendario } from './calendario/calendario';
+import { calendarioParaEmail } from './calendario/calendario-email';
 import { calcularTotales, hoyEnColombia, round2 } from './cotizacion-calculos';
 import {
   CotizacionHeader,
@@ -72,17 +75,39 @@ export class CotizacionesService {
         'El cliente no tiene email registrado: indica un destinatario',
       );
     }
-    const email = buildCotizacionEmail(cotizacion);
+    // Spec 16: recordatorios opcionales. Sin líneas con fecha no hay .ics y
+    // el email sale igual.
+    const calendario = dto.incluirCalendario
+      ? calendarioParaEmail(cotizacion)
+      : null;
+    const email = buildCotizacionEmail(cotizacion, calendario?.seccion);
     // Si el PDF no se puede generar no se envía nada ni se marca como enviada.
     const pdf = await this.pdfService.obtener(cotizacion);
     await this.mailer.send({
       to,
       cc: dto.cc,
       ...email,
-      attachments: [{ filename: pdf.filename, content: pdf.content }],
+      attachments: [
+        { filename: pdf.filename, content: pdf.content },
+        ...(calendario ? [calendario.adjunto] : []),
+      ],
     });
     await this.repository.markSent(id, to, new Date());
     return this.findById(id);
+  }
+
+  /**
+   * Spec 16: .ics con un evento por línea con fecha. 400 si ninguna línea
+   * tiene fecha de servicio.
+   */
+  async obtenerCalendario(id: string): Promise<CalendarioGenerado> {
+    const calendario = generarCalendario(await this.findById(id));
+    if (!calendario) {
+      throw new BadRequestException(
+        'La cotización no tiene líneas con fecha de servicio: no hay nada que agendar',
+      );
+    }
+    return calendario;
   }
 
   /** PDF vigente de la cotización (desde disco o recién generado). */
@@ -114,12 +139,27 @@ export class CotizacionesService {
           `La línea ${index + 1} necesita un producto o un nombre`,
         );
       }
+      // Spec 16: el horario se copia del producto si la línea no lo trae
+      // (clientes anteriores); null explícito = la línea no tiene hora.
+      const horaInicio =
+        item.horaInicio !== undefined
+          ? item.horaInicio
+          : (producto?.horaInicio ?? null);
+      const horaFin =
+        item.horaFin !== undefined ? item.horaFin : (producto?.horaFin ?? null);
+      if (!horarioValido(horaInicio, horaFin)) {
+        throw new BadRequestException(
+          `La línea ${index + 1}: la hora de fin debe ser posterior a la hora de inicio`,
+        );
+      }
       return {
         productoId: item.productoId ?? null,
         orden: index,
         nombre,
         descripcion: item.descripcion ?? null,
         fechaServicio: item.fechaServicio ?? null,
+        horaInicio,
+        horaFin,
         cantidad: item.cantidad,
         precioUnitario: item.precioUnitario,
       };

@@ -11,11 +11,13 @@ import {
   formatMoney,
   formatNumero,
   parseAmount,
+  payloadEnviarCotizacion,
   tieneCambiosSinGuardar,
+  tieneLineasConFecha,
   toUpsertPayload,
   validarDraft,
 } from '../../lib/cotizacion';
-import { descargarYGuardarPdf } from '../../lib/descargas';
+import { descargarYGuardarCalendario, descargarYGuardarPdf } from '../../lib/descargas';
 import { useCotizacionStore } from '../../store/cotizacionStore';
 import { ClienteForm } from '../clientes/ClienteForm';
 import { CotizacionesRecientes } from './CotizacionesRecientes';
@@ -41,6 +43,10 @@ export function CotizacionesView() {
     value: string;
   } | null>(null);
   const [errores, setErrores] = useState<string[]>([]);
+  // Spec 16: desmarcada por defecto en cotizaciones (el envío del recibo,
+  // después del pago, la trae marcada).
+  const [incluirCalendario, setIncluirCalendario] = useState(false);
+  const hayFechas = tieneLineasConFecha(draft.lineas);
   const [aviso, setAviso] = useState<string | null>(null);
 
   const destinatario =
@@ -69,7 +75,7 @@ export function CotizacionesView() {
     mutationFn: async (to: string) => {
       const saved = await saveCotizacion(draft.id, toUpsertPayload(draft));
       onSaved(saved);
-      return enviarCotizacion(saved.id, { to });
+      return enviarCotizacion(saved.id, payloadEnviarCotizacion(to, incluirCalendario, draft.lineas));
     },
     onSuccess: (c) => {
       onSaved(c);
@@ -91,7 +97,23 @@ export function CotizacionesView() {
     onSuccess: (filename) => setAviso(`PDF ${filename} descargado.`),
   });
 
-  const ocupado = guardar.isPending || enviar.isPending || descargar.isPending;
+  // Igual que el PDF: guarda primero si hay cambios para que el .ics refleje lo que se ve.
+  const descargarIcs = useMutation({
+    mutationFn: async () => {
+      let id = draft.id;
+      if (!id || tieneCambiosSinGuardar(draft, firmaGuardada)) {
+        const saved = await saveCotizacion(draft.id, toUpsertPayload(draft));
+        onSaved(saved);
+        id = saved.id;
+      }
+      return descargarYGuardarCalendario(id);
+    },
+    onSuccess: (filename) =>
+      setAviso(`Calendario ${filename} descargado: ábrelo o envíalo al cliente para agregar los recordatorios.`),
+  });
+
+  const ocupado =
+    guardar.isPending || enviar.isPending || descargar.isPending || descargarIcs.isPending;
 
   function validarYCorrer(accion: () => void) {
     const encontrados = validarDraft(draft);
@@ -100,6 +122,7 @@ export function CotizacionesView() {
     guardar.reset();
     enviar.reset();
     descargar.reset();
+    descargarIcs.reset();
     if (!encontrados.length) accion();
   }
 
@@ -300,6 +323,17 @@ export function CotizacionesView() {
               {descargar.isPending ? 'Generando PDF…' : 'Descargar PDF'}
             </button>
           )}
+          {draft.id && hayFechas && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={ocupado}
+              onClick={() => validarYCorrer(() => descargarIcs.mutate())}
+              title="Recordatorios para Google Calendar, Outlook o Apple (un evento por tour con fecha)"
+            >
+              {descargarIcs.isPending ? 'Generando…' : 'Descargar calendario (.ics)'}
+            </button>
+          )}
         </div>
         <div className="field-row enviar-row">
           <input
@@ -319,6 +353,17 @@ export function CotizacionesView() {
             {enviar.isPending ? 'Enviando…' : 'Guardar y enviar por email'}
           </button>
         </div>
+        {hayFechas && (
+          <label className="checkbox-label calendario-check">
+            <input
+              type="checkbox"
+              checked={incluirCalendario}
+              onChange={(e) => setIncluirCalendario(e.target.checked)}
+            />
+            Incluir recordatorios de calendario
+            <small>Adjunta el .ics y botones de Google Calendar con los tours que tienen fecha.</small>
+          </label>
+        )}
 
         {errores.length > 0 && (
           <ul className="status status-error" role="alert">
@@ -342,6 +387,11 @@ export function CotizacionesView() {
             {errorMessage(descargar.error, 'No se pudo descargar el PDF.')}
           </p>
         )}
+        {descargarIcs.isError && (
+          <p className="status status-error" role="alert">
+            {errorMessage(descargarIcs.error, 'No se pudo descargar el calendario.')}
+          </p>
+        )}
         {aviso && (
           <p className="status status-success" role="status">
             {aviso}
@@ -358,6 +408,7 @@ export function CotizacionesView() {
           clienteNombre={draft.cliente?.nombresApellidos ?? null}
           clienteEmail={draft.cliente?.email ?? null}
           hayCambiosSinGuardar={tieneCambiosSinGuardar(draft, firmaGuardada)}
+          hayFechas={hayFechas}
         />
       )}
 
@@ -368,6 +419,7 @@ export function CotizacionesView() {
           guardar.reset();
           enviar.reset();
           descargar.reset();
+          descargarIcs.reset();
         }}
       />
     </div>

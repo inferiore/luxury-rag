@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { blobResponse, installFetch } from '../test/mocks';
-import { descargarYGuardarPdf, descargarYGuardarRecibo, guardarArchivo } from './descargas';
+import {
+  descargarYGuardarCalendario,
+  descargarYGuardarPdf,
+  descargarYGuardarRecibo,
+  guardarArchivo,
+} from './descargas';
 
 function instalarDom() {
   const link = {
@@ -79,5 +84,28 @@ describe('descargarYGuardarRecibo', () => {
     await expect(descargarYGuardarRecibo('r1')).resolves.toBe('Recibo-003.pdf');
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/recibos\/r1\/pdf$/);
     expect(dom.link.download).toBe('Recibo-003.pdf');
+  });
+});
+
+describe('descargarYGuardarCalendario', () => {
+  it('descarga el .ics desde /cotizaciones/:id/calendario.ics y lo guarda', async () => {
+    const dom = instalarDom();
+    const fetchMock = installFetch();
+    fetchMock.mockResolvedValueOnce(
+      blobResponse(new Blob(['BEGIN:VCALENDAR']), {
+        'Content-Disposition': 'attachment; filename="itinerario-007.ics"',
+      }),
+    );
+    await expect(descargarYGuardarCalendario('q1')).resolves.toBe('itinerario-007.ics');
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/cotizaciones\/q1\/calendario\.ics$/);
+    expect(dom.link.download).toBe('itinerario-007.ics');
+    expect(dom.link.click).toHaveBeenCalledOnce();
+  });
+
+  it('si falla no toca el DOM', async () => {
+    const dom = instalarDom();
+    installFetch().mockResolvedValueOnce(blobResponse(new Blob([]), {}, 400));
+    await expect(descargarYGuardarCalendario('q1')).rejects.toThrow();
+    expect(dom.createObjectURL).not.toHaveBeenCalled();
   });
 });

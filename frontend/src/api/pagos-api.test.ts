@@ -72,6 +72,14 @@ describe('api/pagos', () => {
     });
   });
 
+  it('enviarRecibo con recordatorios de calendario (spec 16)', async () => {
+    await enviarRecibo('r1', { to: 'a@x.com', incluirCalendario: true });
+    expect(lastCall()).toMatchObject({
+      path: '/recibos/r1/enviar',
+      body: { to: 'a@x.com', incluirCalendario: true },
+    });
+  });
+
   it('propaga el mensaje del backend como ApiError', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'El monto no puede superar el saldo pendiente' }, 400));
     await expect(crearEnlacePago('q1', { monto: 9 })).rejects.toMatchObject({

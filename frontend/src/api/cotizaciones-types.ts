@@ -115,6 +115,9 @@ export interface CotizacionItemDto {
   nombre: string;
   descripcion: string | null;
   fechaServicio: string | null;
+  /** "HH:MM" 24 h copiado del producto y editable (spec 16). */
+  horaInicio: string | null;
+  horaFin: string | null;
   cantidad: number;
   precioUnitario: number;
   subtotal: number;
@@ -154,6 +157,8 @@ export interface UpsertCotizacionPayload {
     nombre: string;
     descripcion: string | null;
     fechaServicio: string | null;
+    horaInicio: string | null;
+    horaFin: string | null;
     cantidad: number;
     precioUnitario: number;
   }[];
@@ -162,6 +167,8 @@ export interface UpsertCotizacionPayload {
 export interface EnviarCotizacionPayload {
   to?: string;
   cc?: string[];
+  /** Spec 16: adjunta el .ics y los botones de Google Calendar. */
+  incluirCalendario?: boolean;
 }
 
 // ---- Pagos y recibos de caja (rag/specs/14-pagos-recibos-caja.md) ----
@@ -232,4 +239,6 @@ export interface PagoManualPayload {
 export interface EnviarReciboPayload {
   to?: string;
   cc?: string[];
+  /** Spec 16: adjunta el .ics y los botones de Google Calendar. */
+  incluirCalendario?: boolean;
 }

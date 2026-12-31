@@ -34,6 +34,8 @@ export type CotizacionItemData = Pick<
   | 'nombre'
   | 'descripcion'
   | 'fechaServicio'
+  | 'horaInicio'
+  | 'horaFin'
   | 'cantidad'
   | 'precioUnitario'
   | 'subtotal'

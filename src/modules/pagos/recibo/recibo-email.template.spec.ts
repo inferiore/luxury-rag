@@ -43,4 +43,14 @@ describe('buildReciboEmail', () => {
       'Con este pago el itinerario N.º 007 queda totalmente pagado.',
     );
   });
+
+  it('agrega la sección extra de recordatorios si se pasa (spec 16)', () => {
+    const { html, text } = buildReciboEmail(recibo, cot(), {
+      html: '<div id="cal">+ Google Calendar</div>',
+      text: ['Recordatorios de calendario'],
+    });
+    expect(html).toContain('<div id="cal">+ Google Calendar</div>');
+    expect(text.split('\n').at(-1)).toBe('Recordatorios de calendario');
+    expect(buildReciboEmail(recibo, cot()).html).not.toContain('id="cal"');
+  });
 });

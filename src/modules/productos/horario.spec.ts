@@ -1,4 +1,6 @@
 import {
+  horaCorta,
+  textoHorario,
   HORA_REGEX,
   horarioValido,
   minutosDelDia,
@@ -88,5 +90,20 @@ describe('parseHoraDeTexto', () => {
     expect(parseHoraDeTexto('13:00 p.m.')).toBeNull();
     expect(parseHoraDeTexto(null)).toBeNull();
     expect(parseHoraDeTexto('')).toBeNull();
+  });
+});
+
+describe('horaCorta / textoHorario', () => {
+  it('quita el cero inicial de la hora', () => {
+    expect(horaCorta('08:00')).toBe('8:00');
+    expect(horaCorta('13:05')).toBe('13:05');
+    expect(horaCorta('00:15')).toBe('0:15');
+  });
+
+  it('describe el horario según las horas disponibles', () => {
+    expect(textoHorario('08:00', '12:00')).toBe('8:00–12:00');
+    expect(textoHorario('07:30', null)).toBe('desde 7:30');
+    expect(textoHorario(null, '12:00')).toBe('hasta 12:00');
+    expect(textoHorario(null, undefined)).toBeNull();
   });
 });

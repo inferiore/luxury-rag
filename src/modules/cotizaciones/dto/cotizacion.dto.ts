@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsIn,
   IsInt,
@@ -16,6 +17,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { HORA_MESSAGE, HORA_REGEX } from '../../productos/horario';
 import {
   TIPOS_COTIZACION,
   type TipoCotizacion,
@@ -48,6 +50,20 @@ export class CotizacionItemDto {
   @IsOptional()
   @Matches(ISO_DATE, { message: `fechaServicio ${ISO_DATE_MESSAGE}` })
   fechaServicio?: string | null;
+
+  /**
+   * Horario de la línea (spec 16). Si no se envía (undefined) se copia del
+   * producto; `null` o `""` = sin hora.
+   */
+  @Transform(emptyToNull)
+  @IsOptional()
+  @Matches(HORA_REGEX, { message: `horaInicio ${HORA_MESSAGE}` })
+  horaInicio?: string | null;
+
+  @Transform(emptyToNull)
+  @IsOptional()
+  @Matches(HORA_REGEX, { message: `horaFin ${HORA_MESSAGE}` })
+  horaFin?: string | null;
 
   @IsInt()
   @Min(1)
@@ -101,4 +117,9 @@ export class EnviarCotizacionDto {
   @ArrayMaxSize(5)
   @IsEmail({}, { each: true })
   cc?: string[];
+
+  /** Spec 16: adjunta el .ics del itinerario y botones de Google Calendar. */
+  @IsOptional()
+  @IsBoolean()
+  incluirCalendario?: boolean;
 }

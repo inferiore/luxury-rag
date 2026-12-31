@@ -458,6 +458,43 @@ describe('PagosService', () => {
       );
     });
 
+    it('enviarRecibo con incluirCalendario adjunta el .ics y los botones de Google (spec 16)', async () => {
+      cotizaciones.findById.mockResolvedValue(
+        cotizacion({
+          items: [
+            {
+              orden: 0,
+              nombre: 'City Tour',
+              fechaServicio: '2027-01-10',
+              horaInicio: '08:00',
+              horaFin: '12:00',
+            },
+          ] as Cotizacion['items'],
+        }),
+      );
+      await service.enviarRecibo('r1', { incluirCalendario: true });
+      const msg = mailer.send.mock.calls[0][0];
+      expect(msg.attachments).toHaveLength(2);
+      expect(msg.attachments![1]).toMatchObject({
+        filename: 'itinerario-007.ics',
+        contentType: 'text/calendar; charset=utf-8; method=PUBLISH',
+      });
+      expect(msg.attachments![1].content.toString('utf8')).toContain(
+        'DTSTART:20270110T130000Z',
+      );
+      expect(msg.html).toContain('+ Google Calendar');
+    });
+
+    it('enviarRecibo sin incluirCalendario o sin fechas envía solo el PDF', async () => {
+      await service.enviarRecibo('r1', { incluirCalendario: true });
+      expect(mailer.send.mock.calls[0][0].attachments).toHaveLength(1);
+      await service.enviarRecibo('r1', {});
+      expect(mailer.send.mock.calls[1][0].attachments).toHaveLength(1);
+      expect(mailer.send.mock.calls[1][0].html).not.toContain(
+        'Google Calendar',
+      );
+    });
+
     it('enviarRecibo usa el destinatario indicado', async () => {
       await service.enviarRecibo('r1', { to: 'otro@example.com' });
       expect(mailer.send).toHaveBeenCalledWith(

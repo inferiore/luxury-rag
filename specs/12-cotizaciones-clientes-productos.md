@@ -71,7 +71,8 @@ La carga inicial sale de `src/database/seeds/catalogo.snapshot.ts` (copia de
 
 `cotizacion_items`: `cotizacion_id` (FK cascade), `producto_id` (FK set null,
 opcional), `orden`, `nombre` (copia del nombre del producto), `descripcion`,
-`fecha_servicio`, `cantidad`, `precio_unitario`, `subtotal`.
+`fecha_servicio`, `hora_inicio`, `hora_fin` (copia editable del horario del
+producto, spec 16), `cantidad`, `precio_unitario`, `subtotal`.
 
 El nombre y el precio se **copian** en la línea: cambiar el precio del producto
 después no altera cotizaciones ya emitidas.
@@ -107,7 +108,8 @@ y la guarda en `localStorage` del navegador; nunca va en el bundle.
 | POST | `/cotizaciones` | Crear con items |
 | PUT | `/cotizaciones/:id` | Reemplazar cabecera e items |
 | GET | `/cotizaciones/:id/pdf` | Descarga el PDF (`application/pdf`, `Content-Disposition: attachment; filename="Cotizacion-007.pdf"`). Sesión, cualquier rol |
-| POST | `/cotizaciones/:id/enviar` | `{ to?, cc? }` envía por email con el PDF adjunto (default: email del cliente) |
+| GET | `/cotizaciones/:id/calendario.ics` | Recordatorios del itinerario (spec 16) |
+| POST | `/cotizaciones/:id/enviar` | `{ to?, cc?, incluirCalendario? }` envía por email con el PDF adjunto (default: email del cliente); con `incluirCalendario` adjunta también el `.ics` (spec 16) |
 
 ### Teléfono con indicativo
 
@@ -204,6 +206,11 @@ Por ahora (sin S3/Blob) los PDFs se guardan en `PDF_STORAGE_DIR`
 - Lista "Cotizaciones guardadas": botón **PDF** por fila.
 - La descarga usa `fetch` con la cookie de sesión y un `<a download>`
   temporal (`lib/descargas.ts`); el nombre sale de `Content-Disposition`.
+
+## Horario y recordatorios de calendario
+
+El horario de cada línea y el `.ics` con los recordatorios del itinerario
+están en `16-recordatorios-calendario.md`.
 
 ## Pagos y recibos
 

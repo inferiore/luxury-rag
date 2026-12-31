@@ -71,8 +71,7 @@ Todos los productos (`GET /productos`, `GET /productos/:id`, listado) incluyen
 - Horario: campos "Hora de inicio/fin" (`<input type="time">`) en Datos
   básicos, badge de horario junto al nombre en el listado y etiqueta
   "City Tour · 8:00–12:00" en el buscador de productos de Cotizaciones. Las
-  líneas de cotización aún no guardan el horario (siguiente tarea, junto con
-  el .ics).
+  líneas de cotización copian el horario al agregar el producto (spec 16).
 - `lib/tours.ts`: estado del formulario, `etiquetaHorario`/`textoHorario`, `parseMonto`, validación, payload,
   margen, `moverItem`, `primeraImagen`. `api/productos.ts`:
   `listProductosAdmin`, `listDestinos`, `createProducto`, `updateProducto`.

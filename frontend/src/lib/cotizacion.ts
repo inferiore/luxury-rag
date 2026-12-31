@@ -1,6 +1,7 @@
 import type {
   ClienteDto,
   CotizacionDto,
+  EnviarCotizacionPayload,
   EstadoCotizacion,
   ProductoDto,
   TipoCotizacion,
@@ -15,9 +16,15 @@ export interface LineaDraft {
   nombre: string;
   descripcion: string;
   fechaServicio: string;
+  /** "HH:MM" 24 h o "" (sin hora). Se copia del producto y es editable (spec 16). */
+  horaInicio: string;
+  horaFin: string;
   cantidad: number;
   precioUnitario: number;
 }
+
+/** "HH:MM" 24 h, igual que el backend. */
+export const HORA_LINEA_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export interface CotizacionDraft {
   id: string | null;
@@ -80,7 +87,7 @@ export function calcularTotales(lineas: LineaDraft[], descuento: number) {
   };
 }
 
-/** Línea nueva desde un producto: copia nombre y precio público. */
+/** Línea nueva desde un producto: copia nombre, horario y precio público. */
 export function lineaDesdeProducto(producto: ProductoDto, fechaServicio = ''): LineaDraft {
   return {
     key: nextLineKey(),
@@ -89,8 +96,47 @@ export function lineaDesdeProducto(producto: ProductoDto, fechaServicio = ''): L
     nombre: producto.nombre,
     descripcion: '',
     fechaServicio,
+    horaInicio: producto.horaInicio ?? '',
+    horaFin: producto.horaFin ?? '',
     cantidad: 1,
     precioUnitario: producto.precioPublico,
+  };
+}
+
+/** Errores del horario de una línea: formato HH:MM y fin posterior al inicio. */
+export function validarHorarioLinea(
+  linea: Pick<LineaDraft, 'horaInicio' | 'horaFin'>,
+  n: number,
+): string[] {
+  const errores: string[] = [];
+  const inicio = linea.horaInicio.trim();
+  const fin = linea.horaFin.trim();
+  if (inicio && !HORA_LINEA_REGEX.test(inicio))
+    errores.push(`La hora de inicio de la línea ${n} debe tener el formato HH:MM (24 h).`);
+  if (fin && !HORA_LINEA_REGEX.test(fin))
+    errores.push(`La hora de fin de la línea ${n} debe tener el formato HH:MM (24 h).`);
+  if (HORA_LINEA_REGEX.test(inicio) && HORA_LINEA_REGEX.test(fin) && fin <= inicio)
+    errores.push(`En la línea ${n} la hora de fin debe ser posterior a la de inicio.`);
+  return errores;
+}
+
+/** ¿Alguna línea tiene fecha de servicio? Sin fechas no hay recordatorios que agendar (spec 16). */
+export function tieneLineasConFecha(lineas: Pick<LineaDraft, 'fechaServicio'>[]): boolean {
+  return lineas.some((l) => Boolean(l.fechaServicio));
+}
+
+/**
+ * Cuerpo de POST /cotizaciones/:id/enviar. La casilla de recordatorios está
+ * desmarcada por defecto en cotizaciones; solo se envía si hay fechas.
+ */
+export function payloadEnviarCotizacion(
+  to: string,
+  incluirCalendario: boolean,
+  lineas: Pick<LineaDraft, 'fechaServicio'>[],
+): EnviarCotizacionPayload {
+  return {
+    to,
+    ...(incluirCalendario && tieneLineasConFecha(lineas) ? { incluirCalendario: true } : {}),
   };
 }
 
@@ -104,6 +150,7 @@ export function validarDraft(draft: CotizacionDraft): string[] {
     if (!Number.isInteger(l.cantidad) || l.cantidad < 1)
       errores.push(`La línea ${n} debe tener una cantidad entera mayor a 0.`);
     if (!(l.precioUnitario >= 0)) errores.push(`La línea ${n} tiene un precio inválido.`);
+    errores.push(...validarHorarioLinea(l, n));
   });
   if (draft.descuento < 0) errores.push('El descuento no puede ser negativo.');
   return errores;
@@ -122,6 +169,8 @@ export function toUpsertPayload(draft: CotizacionDraft): UpsertCotizacionPayload
       nombre: l.nombre.trim(),
       descripcion: l.descripcion.trim() || null,
       fechaServicio: l.fechaServicio || null,
+      horaInicio: l.horaInicio.trim() || null,
+      horaFin: l.horaFin.trim() || null,
       cantidad: l.cantidad,
       precioUnitario: l.precioUnitario,
     })),
@@ -144,6 +193,8 @@ export function firmaDraft(draft: CotizacionDraft): string {
       l.nombre.trim(),
       l.descripcion.trim(),
       l.fechaServicio,
+      l.horaInicio.trim(),
+      l.horaFin.trim(),
       l.cantidad,
       l.precioUnitario,
     ]),
@@ -179,6 +230,8 @@ export function draftDesdeCotizacion(cotizacion: CotizacionDto): CotizacionDraft
         nombre: item.nombre,
         descripcion: item.descripcion ?? '',
         fechaServicio: item.fechaServicio ?? '',
+        horaInicio: item.horaInicio ?? '',
+        horaFin: item.horaFin ?? '',
         cantidad: item.cantidad,
         precioUnitario: item.precioUnitario,
       })),

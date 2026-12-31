@@ -2,6 +2,7 @@ import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsIn,
   IsNumber,
@@ -75,4 +76,13 @@ export class EnviarReciboDto {
   @ArrayMaxSize(5)
   @IsEmail({}, { each: true })
   cc?: string[];
+
+  /**
+   * Spec 16: adjunta el .ics del itinerario y botones de Google Calendar. El
+   * frontend lo marca por defecto (es después del pago); si no se envía, no
+   * se incluye.
+   */
+  @IsOptional()
+  @IsBoolean()
+  incluirCalendario?: boolean;
 }

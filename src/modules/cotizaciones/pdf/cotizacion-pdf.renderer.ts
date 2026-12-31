@@ -7,6 +7,7 @@ import {
   ordenarItems,
 } from '../cotizacion-email.template';
 import type { CotizacionItem } from '../entities/cotizacion-item.entity';
+import { textoHorario } from '../../productos/horario';
 import type { Cotizacion } from '../entities/cotizacion.entity';
 import {
   AGENCIA,
@@ -34,7 +35,7 @@ import {
  * Subir PDF_TEMPLATE_VERSION cuando cambie el diseño: invalida la huella de
  * los PDFs ya guardados en disco y se regeneran en la próxima descarga.
  */
-export const PDF_TEMPLATE_VERSION = 1;
+export const PDF_TEMPLATE_VERSION = 2;
 
 export { AGENCIA, formatFechaLarga, loadPdfAssets, PDF_ASSETS_DIR };
 
@@ -109,6 +110,8 @@ export function pdfContentHash(cotizacion: Cotizacion): string {
       i.nombre,
       i.descripcion ?? null,
       i.fechaServicio ?? null,
+      i.horaInicio ?? null,
+      i.horaFin ?? null,
       i.cantidad,
       i.precioUnitario,
       i.subtotal,
@@ -454,12 +457,29 @@ class CotizacionPdfLayout {
     return formatFecha(item.fechaServicio) || '—';
   }
 
-  private rowHeight(item: CotizacionItem): number {
+  /** Horario de la línea bajo la fecha (spec 16): "8:00–12:00". */
+  private horarioTexto(item: CotizacionItem): string | null {
+    return textoHorario(item.horaInicio, item.horaFin);
+  }
+
+  /** Alto de la columna fecha (fecha + horario). */
+  private fechaHeight(item: CotizacionItem): number {
+    const width = this.colW[0] - PAD_X * 2;
     this.font('texto', 7.8, C.body);
-    const fechaH = this.doc.heightOfString(this.fechaTexto(item), {
-      width: this.colW[0] - PAD_X * 2,
-    });
-    return Math.max(this.servicioHeight(item), fechaH, 12) + PAD_Y * 2;
+    let h = this.doc.heightOfString(this.fechaTexto(item), { width });
+    const horario = this.horarioTexto(item);
+    if (horario) {
+      this.font('medio', 7.8, C.golden);
+      h += 2 + this.doc.heightOfString(horario, { width });
+    }
+    return h;
+  }
+
+  private rowHeight(item: CotizacionItem): number {
+    return (
+      Math.max(this.servicioHeight(item), this.fechaHeight(item), 12) +
+      PAD_Y * 2
+    );
   }
 
   private drawRow(item: CotizacionItem, h: number, last: boolean): void {
@@ -471,6 +491,13 @@ class CotizacionPdfLayout {
     doc.text(this.fechaTexto(item), this.colX[0] + PAD_X, top + 1, {
       width: this.colW[0] - PAD_X * 2,
     });
+    const horario = this.horarioTexto(item);
+    if (horario) {
+      this.font('medio', 7.8, C.golden);
+      doc.text(horario, this.colX[0] + PAD_X, doc.y + 2, {
+        width: this.colW[0] - PAD_X * 2,
+      });
+    }
 
     let sy = top;
     const sx = this.colX[1] + PAD_X;

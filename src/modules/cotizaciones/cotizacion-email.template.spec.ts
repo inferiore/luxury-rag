@@ -181,4 +181,36 @@ describe('buildCotizacionEmail', () => {
     );
     expect(html).not.toContain('Muelle X');
   });
+
+  it('muestra el horario de la línea bajo la fecha y en el texto (spec 16)', () => {
+    const email = buildCotizacionEmail(
+      cotizacion({
+        items: [
+          item({
+            nombre: 'City Tour',
+            fechaServicio: '2027-01-10',
+            horaInicio: '13:00',
+            horaFin: '17:00',
+          }),
+          item({ orden: 1, nombre: 'Sin hora', fechaServicio: null }),
+        ],
+      }),
+    );
+    expect(email.html).toContain('13:00–17:00');
+    expect(email.text).toMatch(/2027 13:00–17:00 · City Tour/);
+    expect(email.text).toContain('- Sin fecha · Sin hora');
+  });
+
+  it('agrega la sección extra (recordatorios) antes del botón de WhatsApp', () => {
+    const email = buildCotizacionEmail(cotizacion(), {
+      html: '<div id="extra">Recordatorios</div>',
+      text: ['', 'Recordatorios de calendario'],
+    });
+    expect(email.html.indexOf('id="extra"')).toBeGreaterThan(0);
+    expect(email.html.indexOf('id="extra"')).toBeLessThan(
+      email.html.indexOf('Confirmar por WhatsApp'),
+    );
+    expect(email.text).toContain('Recordatorios de calendario');
+    expect(buildCotizacionEmail(cotizacion()).html).not.toContain('id="extra"');
+  });
 });

@@ -27,7 +27,9 @@ import {
   hoyColombia,
   mensajeWhatsAppPago,
   montoSugerido,
-  parseEmails,
+  nuevoEnvioRecibo,
+  payloadEnviarRecibo,
+  type EnvioReciboForm,
   validarMontoEnlace,
   validarPagoManual,
   whatsappUrl,
@@ -42,6 +44,8 @@ interface Props {
   clienteEmail: string | null;
   /** La cotización tiene cambios sin guardar: el saldo usa el total guardado. */
   hayCambiosSinGuardar: boolean;
+  /** Alguna línea tiene fecha: se pueden enviar recordatorios de calendario (spec 16). */
+  hayFechas: boolean;
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -148,10 +152,10 @@ export function PagosPanel(props: Props) {
   });
 
   // ---- Envío del recibo por email (un formulario abierto a la vez)
-  const [envio, setEnvio] = useState<{ reciboId: string; to: string; cc: string } | null>(null);
+  const [envio, setEnvio] = useState<EnvioReciboForm | null>(null);
   const enviar = useMutation({
-    mutationFn: (e: { reciboId: string; to: string; cc: string }) =>
-      enviarRecibo(e.reciboId, { to: e.to.trim() || undefined, cc: parseEmails(e.cc) }),
+    mutationFn: (e: EnvioReciboForm) =>
+      enviarRecibo(e.reciboId, payloadEnviarRecibo(e, props.hayFechas)),
     onSuccess: (estado, e) => {
       setEnvio(null);
       aplicar(estado, `Recibo enviado a ${e.to.trim() || props.clienteEmail}.`);
@@ -416,7 +420,7 @@ export function PagosPanel(props: Props) {
                             setEnvio(
                               envio?.reciboId === pago.recibo!.id
                                 ? null
-                                : { reciboId: pago.recibo!.id, to: props.clienteEmail ?? '', cc: '' },
+                                : nuevoEnvioRecibo(pago.recibo!.id, props.clienteEmail, props.hayFechas),
                             )
                           }
                         >
@@ -447,6 +451,16 @@ export function PagosPanel(props: Props) {
                           aria-label="Copia del recibo"
                           onChange={(e) => setEnvio({ ...envio, cc: e.target.value })}
                         />
+                        {props.hayFechas && (
+                          <label className="checkbox-label">
+                            <input
+                              type="checkbox"
+                              checked={envio.incluirCalendario}
+                              onChange={(e) => setEnvio({ ...envio, incluirCalendario: e.target.checked })}
+                            />
+                            Incluir recordatorios de calendario
+                          </label>
+                        )}
                         <button type="submit" disabled={enviar.isPending}>
                           {enviar.isPending ? 'Enviando…' : 'Enviar'}
                         </button>

@@ -42,6 +42,13 @@ describe('cotizacionStore', () => {
     ]);
   });
 
+  it('agregarProducto copia el horario del tour y se puede editar por línea (spec 16)', () => {
+    state().agregarProducto({ ...producto('a'), horaInicio: '13:00', horaFin: '17:00' });
+    expect(lineas()[0]).toMatchObject({ horaInicio: '13:00', horaFin: '17:00' });
+    state().actualizarLinea(lineas()[0].key, { horaInicio: '14:00' });
+    expect(lineas()[0]).toMatchObject({ horaInicio: '14:00', horaFin: '17:00' });
+  });
+
   it('actualizarLinea solo cambia la línea indicada', () => {
     state().agregarProducto(producto('a'));
     state().agregarProducto(producto('b'));
