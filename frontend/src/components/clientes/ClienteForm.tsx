@@ -1,35 +1,34 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { createCliente } from '../../api/clientes';
+import { createCliente, updateCliente } from '../../api/clientes';
 import {
   TIPOS_IDENTIFICACION,
   type ClienteDto,
   type CreateClientePayload,
 } from '../../api/cotizaciones-types';
 import { ApiError } from '../../api/types';
+import { clienteFormInicial, clientePayload } from '../../lib/clientes';
+import { PhoneInput } from './PhoneInput';
 
 interface ClienteFormProps {
-  onCreated: (cliente: ClienteDto) => void;
+  /** Si viene, el formulario edita ese cliente; si no, crea uno nuevo. */
+  initial?: ClienteDto | null;
+  onSaved: (cliente: ClienteDto) => void;
   onCancel: () => void;
 }
 
-const EMPTY: CreateClientePayload = {
-  nombresApellidos: '',
-  telefono: '',
-  email: '',
-  ciudad: '',
-  tipoIdentificacion: 'CC',
-  numeroIdentificacion: '',
-};
-
-export function ClienteForm({ onCreated, onCancel }: ClienteFormProps) {
+/** Formulario de cliente para crear (Cotizaciones y Clientes) y editar (Clientes). */
+export function ClienteForm({ initial, onSaved, onCancel }: ClienteFormProps) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<CreateClientePayload>(EMPTY);
+  const editando = Boolean(initial);
+  const [form, setForm] = useState<CreateClientePayload>(() => clienteFormInicial(initial));
   const mutation = useMutation({
-    mutationFn: createCliente,
+    mutationFn: (payload: CreateClientePayload) =>
+      initial ? updateCliente(initial.id, payload) : createCliente(payload),
     onSuccess: (cliente) => {
+      // ['clientes'] cubre el buscador de Cotizaciones y ['clientes', 'listado', …].
       void queryClient.invalidateQueries({ queryKey: ['clientes'] });
-      onCreated(cliente);
+      onSaved(cliente);
     },
   });
 
@@ -40,12 +39,12 @@ export function ClienteForm({ onCreated, onCancel }: ClienteFormProps) {
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    mutation.mutate(form);
+    mutation.mutate(clientePayload(form));
   }
 
   return (
     <form className="cliente-form" onSubmit={submit}>
-      <h3>Nuevo cliente</h3>
+      <h3>{editando ? 'Editar cliente' : 'Nuevo cliente'}</h3>
       <div className="form-grid">
         <label className="field-label span-2">
           Nombres y apellidos *
@@ -78,15 +77,12 @@ export function ClienteForm({ onCreated, onCancel }: ClienteFormProps) {
             onChange={(e) => set('numeroIdentificacion', e.target.value)}
           />
         </label>
-        <label className="field-label">
-          Teléfono *
-          <input
-            required
-            type="tel"
-            value={form.telefono}
-            onChange={(e) => set('telefono', e.target.value)}
-          />
-        </label>
+        <PhoneInput
+          label="Teléfono"
+          required
+          value={form.telefono}
+          onChange={(telefono) => set('telefono', telefono)}
+        />
         <label className="field-label">
           Email
           <input
@@ -105,13 +101,13 @@ export function ClienteForm({ onCreated, onCancel }: ClienteFormProps) {
         <p className="status status-error" role="alert">
           {mutation.error instanceof ApiError
             ? mutation.error.message
-            : 'No se pudo crear el cliente.'}
+            : 'No se pudo guardar el cliente.'}
         </p>
       )}
 
       <div className="actions-row">
         <button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? 'Guardando…' : 'Crear cliente'}
+          {mutation.isPending ? 'Guardando…' : editando ? 'Guardar cambios' : 'Crear cliente'}
         </button>
         <button type="button" className="secondary" onClick={onCancel}>
           Cancelar

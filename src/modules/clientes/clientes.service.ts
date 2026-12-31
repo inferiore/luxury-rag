@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ClientesRepository } from './clientes.repository';
+import { ClientesListFilters, ClientesRepository } from './clientes.repository';
 import { CreateClienteDto, UpdateClienteDto } from './dto/cliente.dto';
 import { Cliente } from './entities/cliente.entity';
 
@@ -12,6 +12,14 @@ import { Cliente } from './entities/cliente.entity';
  * mayúsculas ("1.020.345 678" → "1020345678", "ab123" → "AB123"). Conserva
  * guiones para el dígito de verificación del NIT.
  */
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
 export function normalizeIdentificacion(value: string): string {
   return value.replace(/[\s.]/g, '').toUpperCase();
 }
@@ -22,6 +30,17 @@ export class ClientesService {
 
   search(term?: string): Promise<Cliente[]> {
     return this.repository.search(term);
+  }
+
+  async list(filters: ClientesListFilters): Promise<Paginated<Cliente>> {
+    const { items, total } = await this.repository.findPaginated(filters);
+    return {
+      items,
+      total,
+      page: filters.page,
+      limit: filters.limit,
+      totalPages: Math.max(1, Math.ceil(total / filters.limit)),
+    };
   }
 
   async findById(id: string): Promise<Cliente> {

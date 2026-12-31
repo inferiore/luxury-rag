@@ -19,7 +19,12 @@ describe('ClientesService', () => {
   let repository: jest.Mocked<
     Pick<
       ClientesRepository,
-      'search' | 'findById' | 'findByIdentificacion' | 'create' | 'save'
+      | 'search'
+      | 'findPaginated'
+      | 'findById'
+      | 'findByIdentificacion'
+      | 'create'
+      | 'save'
     >
   >;
 
@@ -38,6 +43,7 @@ describe('ClientesService', () => {
   beforeEach(() => {
     repository = {
       search: jest.fn(),
+      findPaginated: jest.fn().mockResolvedValue({ items: [], total: 45 }),
       findById: jest.fn(),
       findByIdentificacion: jest.fn(),
       create: jest.fn((data) =>
@@ -53,6 +59,30 @@ describe('ClientesService', () => {
       repository.search.mockResolvedValue([cliente()]);
       await expect(service.search('ana')).resolves.toHaveLength(1);
       expect(repository.search).toHaveBeenCalledWith('ana');
+    });
+  });
+
+  describe('list', () => {
+    it('arma la respuesta paginada con totalPages', async () => {
+      await expect(
+        service.list({ page: 2, limit: 20, search: 'ana' }),
+      ).resolves.toEqual({
+        items: [],
+        total: 45,
+        page: 2,
+        limit: 20,
+        totalPages: 3,
+      });
+      expect(repository.findPaginated).toHaveBeenCalledWith({
+        page: 2,
+        limit: 20,
+        search: 'ana',
+      });
+    });
+
+    it('totalPages es al menos 1 sin resultados', async () => {
+      repository.findPaginated.mockResolvedValue({ items: [], total: 0 });
+      expect((await service.list({ page: 1, limit: 20 })).totalPages).toBe(1);
     });
   });
 

@@ -7,16 +7,18 @@ import { UploadView } from './components/UploadView';
 import { AccountView } from './components/auth/AccountView';
 import { LoginView } from './components/auth/LoginView';
 import { ResetPasswordView } from './components/auth/ResetPasswordView';
+import { ClientesView } from './components/clientes/ClientesView';
 import { CotizacionesView } from './components/cotizaciones/CotizacionesView';
 import { UsuariosView } from './components/usuarios/UsuariosView';
 import { parseResetToken } from './lib/reset-link';
 import { isAdmin, useAuthStore } from './store/authStore';
 
-type Tab = 'rag' | 'cotizaciones' | 'usuarios' | 'cuenta';
-const TABS: Tab[] = ['rag', 'cotizaciones', 'usuarios', 'cuenta'];
+type Tab = 'rag' | 'cotizaciones' | 'clientes' | 'usuarios' | 'cuenta';
+const TABS: Tab[] = ['rag', 'cotizaciones', 'clientes', 'usuarios', 'cuenta'];
 const TAB_LABELS: Record<Tab, string> = {
   rag: 'Catálogo (RAG)',
   cotizaciones: 'Cotizaciones / Itinerarios',
+  clientes: 'Clientes',
   usuarios: 'Usuarios',
   cuenta: 'Mi cuenta',
 };
@@ -91,6 +93,8 @@ function App() {
     );
   } else if (activeTab === 'cotizaciones') {
     content = <CotizacionesView />;
+  } else if (activeTab === 'clientes') {
+    content = <ClientesView />;
   } else if (activeTab === 'usuarios') {
     content = <UsuariosView />;
   } else {

@@ -6,6 +6,14 @@ import { Cliente, type TipoIdentificacion } from './entities/cliente.entity';
 
 export const CLIENTES_SEARCH_LIMIT = 20;
 
+export interface ClientesListFilters {
+  search?: string;
+  ciudad?: string;
+  tipoIdentificacion?: TipoIdentificacion;
+  page: number;
+  limit: number;
+}
+
 @Injectable()
 export class ClientesRepository {
   constructor(
@@ -30,6 +38,39 @@ export class ClientesRepository {
       );
     }
     return qb.getMany();
+  }
+
+  /**
+   * Listado paginado del módulo Clientes: busca en nombre, identificación,
+   * email y teléfono; filtra por ciudad y tipo de identificación.
+   */
+  async findPaginated(
+    filters: ClientesListFilters,
+  ): Promise<{ items: Cliente[]; total: number }> {
+    const qb = this.repository
+      .createQueryBuilder('c')
+      .orderBy('c.nombresApellidos', 'ASC')
+      .skip((filters.page - 1) * filters.limit)
+      .take(filters.limit);
+
+    const pattern = toLikePattern(filters.search);
+    if (pattern) {
+      qb.andWhere(
+        '(LOWER(c.nombresApellidos) LIKE :pattern OR LOWER(c.numeroIdentificacion) LIKE :pattern OR LOWER(c.email) LIKE :pattern OR c.telefono LIKE :pattern)',
+        { pattern },
+      );
+    }
+    const ciudad = toLikePattern(filters.ciudad);
+    if (ciudad) {
+      qb.andWhere('LOWER(c.ciudad) LIKE :ciudad', { ciudad });
+    }
+    if (filters.tipoIdentificacion) {
+      qb.andWhere('c.tipoIdentificacion = :tipo', {
+        tipo: filters.tipoIdentificacion,
+      });
+    }
+    const [items, total] = await qb.getManyAndCount();
+    return { items, total };
   }
 
   async findById(id: string): Promise<Cliente | null> {

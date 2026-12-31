@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchCall, installFetch, jsonResponse } from '../test/mocks';
-import { createCliente, searchClientes, updateCliente } from './clientes';
+import { createCliente, listClientes, searchClientes, updateCliente } from './clientes';
 import { API_BASE_URL } from './config';
 import {
   enviarCotizacion,
@@ -37,6 +37,34 @@ describe('api/clientes', () => {
   it('searchClientes sin término lista sin query string', async () => {
     await searchClientes('');
     expect(lastCall().path).toBe('/clientes');
+  });
+
+  it('listClientes envía filtros y paginación', async () => {
+    await listClientes({
+      search: ' ana ',
+      ciudad: 'Cali',
+      tipoIdentificacion: 'CC',
+      page: 2,
+      limit: 20,
+    });
+    expect(lastCall()).toEqual({
+      path: '/clientes/listado?search=ana&ciudad=Cali&tipoIdentificacion=CC&page=2&limit=20',
+      method: 'GET',
+      body: undefined,
+    });
+  });
+
+  it('listClientes omite filtros vacíos', async () => {
+    await listClientes({ search: '', tipoIdentificacion: '' });
+    expect(lastCall().path).toBe('/clientes/listado');
+    await listClientes();
+    expect(fetchCall(fetchMock, 1).url.replace(API_BASE_URL, '')).toBe('/clientes/listado');
+  });
+
+  it('listClientes devuelve la respuesta paginada', async () => {
+    const page = { items: [], page: 1, limit: 20, total: 0, totalPages: 1 };
+    fetchMock.mockResolvedValueOnce(jsonResponse(page));
+    await expect(listClientes({ page: 1 })).resolves.toEqual(page);
   });
 
   it('createCliente', async () => {

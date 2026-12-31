@@ -24,7 +24,7 @@ el equivalente en `db/sql/12-cotizaciones.sql`.
 |---|---|---|
 | id | uuid PK | |
 | nombres_apellidos | varchar(200) | requerido, indexado |
-| telefono | varchar(30) | requerido |
+| telefono | varchar(30) | requerido, formato `+<indicativo> <número>` (ej. `+57 3001234567`) |
 | email | varchar(200) | opcional |
 | ciudad | varchar(120) | opcional |
 | tipo_identificacion | varchar(20) | `CC`, `CE`, `TI`, `PASAPORTE`, `NIT`, `PPT`, `DNI`, `OTRO` |
@@ -89,6 +89,7 @@ y la guarda en `localStorage` del navegador; nunca va en el bundle.
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/clientes?search=` | Hasta 20 clientes por nombre o nº de identificación |
+| GET | `/clientes/listado?search=&ciudad=&tipoIdentificacion=&page=1&limit=20` | Listado paginado del módulo Clientes (`search` en nombre, identificación, email y teléfono; `ciudad` parcial; `limit` máx. 100). Responde `{ items, total, page, limit, totalPages }` |
 | GET | `/clientes/:id` | Detalle |
 | POST | `/clientes` | Crear |
 | PATCH | `/clientes/:id` | Actualizar |
@@ -100,6 +101,29 @@ y la guarda en `localStorage` del navegador; nunca va en el bundle.
 | POST | `/cotizaciones` | Crear con items |
 | PUT | `/cotizaciones/:id` | Reemplazar cabecera e items |
 | POST | `/cotizaciones/:id/enviar` | `{ to?, cc? }` envía por email (default: email del cliente) |
+
+### Teléfono con indicativo
+
+`POST`/`PATCH /clientes` normalizan el teléfono (`"+57 300 123-4567"` →
+`"+57 3001234567"`: un espacio tras el indicativo, sin otros separadores) y
+lo validan con `^\+\d{1,4} \d{4,15}$`. Los teléfonos ya guardados sin
+indicativo no se migran: al editarlos, el formulario los muestra como Colombia
+(+57) para que el asesor los confirme.
+
+## Frontend — módulo Clientes
+
+- Pestaña **Clientes** (`#clientes`), visible para admin y asesor: filtros
+  (búsqueda con debounce de 300 ms, ciudad, tipo de identificación), tabla
+  paginada (tarjetas apiladas en móvil), "Nuevo cliente" y edición al hacer
+  clic en una fila.
+- `ClienteForm` (crear/editar) se reutiliza en Cotizaciones.
+- `PhoneInput`: selector de país con bandera (emoji, sin imágenes externas) e
+  indicativo fijo fuera del input, buscador por nombre o indicativo (↑ ↓ Enter
+  Esc) e input solo de dígitos (máx. 15). Datos en `frontend/src/lib/paises.ts`:
+  todos los países ISO 3166 con nombre en español (`Intl.DisplayNames`),
+  Colombia primero y luego los frecuentes. En indicativos compartidos el país
+  elegido se recuerda en el formulario, pero al leer un teléfono guardado se
+  asume el principal (`+1` → EE. UU., `+7` → Rusia, `+44` → Reino Unido…).
 
 ## Email (Resend)
 

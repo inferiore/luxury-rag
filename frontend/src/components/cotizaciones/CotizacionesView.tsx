@@ -15,7 +15,7 @@ import {
   validarDraft,
 } from '../../lib/cotizacion';
 import { useCotizacionStore } from '../../store/cotizacionStore';
-import { ClienteForm } from './ClienteForm';
+import { ClienteForm } from '../clientes/ClienteForm';
 import { CotizacionesRecientes } from './CotizacionesRecientes';
 import { LineasTable } from './LineasTable';
 import { SearchSelect } from './SearchSelect';
@@ -166,7 +166,7 @@ export function CotizacionesView() {
           </div>
         ) : creandoCliente ? (
           <ClienteForm
-            onCreated={(c) => {
+            onSaved={(c) => {
               store.setCliente(c);
               setCreandoCliente(false);
             }}

@@ -1,11 +1,15 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsEmail,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 import {
   TIPOS_IDENTIFICACION,
@@ -20,6 +24,24 @@ const emptyToNull = ({ value }: { value: unknown }) => {
   return trimmed.length ? trimmed : null;
 };
 
+/**
+ * Teléfono internacional: indicativo de país + número, ej. "+57 3001234567"
+ * (el frontend fija el indicativo con el selector de país).
+ */
+export const TELEFONO_REGEX = /^\+\d{1,4} \d{4,15}$/;
+export const TELEFONO_MESSAGE =
+  'El teléfono debe incluir el indicativo del país, ej. +57 3001234567';
+
+/** "+57 300 123-4567" → "+57 3001234567": un espacio tras el indicativo, sin otros separadores. */
+export function normalizePhoneValue(value: string): string {
+  const match = /^\s*\+(\d{1,4})[\s-]*(.*)$/.exec(value);
+  if (!match) return value.trim();
+  return `+${match[1]} ${match[2].replace(/[\s\-().]/g, '')}`;
+}
+
+const normalizePhone = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? normalizePhoneValue(value) : value;
+
 const upper = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toUpperCase() : value;
 
@@ -30,9 +52,9 @@ export class CreateClienteDto {
   @MaxLength(200)
   nombresApellidos: string;
 
-  @Transform(trim)
+  @Transform(normalizePhone)
   @IsString()
-  @IsNotEmpty()
+  @Matches(TELEFONO_REGEX, { message: TELEFONO_MESSAGE })
   @MaxLength(30)
   telefono: string;
 
@@ -71,9 +93,9 @@ export class UpdateClienteDto {
   nombresApellidos?: string;
 
   @IsOptional()
-  @Transform(trim)
+  @Transform(normalizePhone)
   @IsString()
-  @IsNotEmpty()
+  @Matches(TELEFONO_REGEX, { message: TELEFONO_MESSAGE })
   @MaxLength(30)
   telefono?: string;
 
@@ -102,4 +124,34 @@ export class UpdateClienteDto {
   @IsNotEmpty()
   @MaxLength(30)
   numeroIdentificacion?: string;
+}
+
+export class ListClientesQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  ciudad?: string;
+
+  @IsOptional()
+  @Transform(upper)
+  @IsIn(TIPOS_IDENTIFICACION)
+  tipoIdentificacion?: TipoIdentificacion;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page: number = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit: number = 20;
 }

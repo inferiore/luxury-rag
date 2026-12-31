@@ -6,12 +6,13 @@ import { ClientesService } from './clientes.service';
 describe('ClientesController', () => {
   let controller: ClientesController;
   let service: jest.Mocked<
-    Pick<ClientesService, 'search' | 'findById' | 'create' | 'update'>
+    Pick<ClientesService, 'search' | 'list' | 'findById' | 'create' | 'update'>
   >;
 
   beforeEach(() => {
     service = {
       search: jest.fn().mockResolvedValue([]),
+      list: jest.fn().mockResolvedValue({ items: [] }),
       findById: jest.fn().mockResolvedValue({ id: 'c1' }),
       create: jest.fn().mockResolvedValue({ id: 'c1' }),
       update: jest.fn().mockResolvedValue({ id: 'c1' }),
@@ -28,6 +29,12 @@ describe('ClientesController', () => {
     expect(service.search).toHaveBeenCalledWith('ana');
   });
 
+  it('list pasa los filtros', async () => {
+    const query = { page: 1, limit: 20, ciudad: 'Cali' };
+    await controller.list(query);
+    expect(service.list).toHaveBeenCalledWith(query);
+  });
+
   it('findOne delega', async () => {
     await controller.findOne('c1');
     expect(service.findById).toHaveBeenCalledWith('c1');
@@ -36,7 +43,7 @@ describe('ClientesController', () => {
   it('create delega', async () => {
     const dto = {
       nombresApellidos: 'Ana',
-      telefono: '1',
+      telefono: '+57 3001234567',
       tipoIdentificacion: 'CC' as const,
       numeroIdentificacion: '1',
     };

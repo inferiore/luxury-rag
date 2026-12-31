@@ -20,7 +20,10 @@ describe('ClientesRepository', () => {
       orderBy: jest.fn().mockReturnThis(),
       take: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
       getMany: jest.fn().mockResolvedValue([]),
+      getManyAndCount: jest.fn().mockResolvedValue([[{ id: 'c1' }], 41]),
     };
     typeorm = {
       createQueryBuilder: jest.fn().mockReturnValue(qb),
@@ -69,5 +72,40 @@ describe('ClientesRepository', () => {
   it('save persiste la entidad', async () => {
     const c = { id: 'c1' } as Cliente;
     await expect(repository.save(c)).resolves.toBe(c);
+  });
+
+  describe('findPaginated', () => {
+    it('pagina con skip/take y devuelve items y total', async () => {
+      const r = await repository.findPaginated({ page: 3, limit: 20 });
+      expect(qb.skip).toHaveBeenCalledWith(40);
+      expect(qb.take).toHaveBeenCalledWith(20);
+      expect(r).toEqual({ items: [{ id: 'c1' }], total: 41 });
+      expect(qb.andWhere).not.toHaveBeenCalled();
+    });
+
+    it('aplica búsqueda (nombre, id, email, teléfono), ciudad y tipo', async () => {
+      await repository.findPaginated({
+        page: 1,
+        limit: 20,
+        search: '+57',
+        ciudad: 'Bogo',
+        tipoIdentificacion: 'CC',
+      });
+      const calls = qb.andWhere.mock.calls as [
+        string,
+        Record<string, string>,
+      ][];
+      expect(calls[0][0]).toContain('LOWER(c.email) LIKE :pattern');
+      expect(calls[0][0]).toContain('c.telefono LIKE :pattern');
+      expect(calls[0][1]).toEqual({ pattern: '%+57%' });
+      expect(calls[1]).toEqual([
+        'LOWER(c.ciudad) LIKE :ciudad',
+        { ciudad: '%bogo%' },
+      ]);
+      expect(calls[2]).toEqual([
+        'c.tipoIdentificacion = :tipo',
+        { tipo: 'CC' },
+      ]);
+    });
   });
 });
