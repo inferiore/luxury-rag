@@ -86,6 +86,9 @@ export const envValidationSchema = Joi.object({
   BOLD_MAX_AMOUNT_COP: Joi.number().default(30_000_000),
   BOLD_MIN_AMOUNT_COP: Joi.number().default(1_000),
   BOLD_LINK_EXPIRATION_HOURS: Joi.number().default(24),
+  // Spec 17: llave secreta de Bold para verificar la firma del webhook
+  // (opcional: sin ella POST /webhooks/bold rechaza todo con 401).
+  BOLD_WEBHOOK_SECRET: Joi.string().allow('').optional(),
 
   // --- Email de cotizaciones vía Resend (spec 12, opcional: sin
   // RESEND_API_KEY el endpoint de envío responde 503 y el resto funciona) ---

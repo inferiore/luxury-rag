@@ -71,3 +71,25 @@ describe('configuration — pdf.storageDir (spec 12)', () => {
     );
   });
 });
+
+describe('configuration — boldPayments.webhookSecret (spec 17)', () => {
+  const ORIGINAL_ENV = process.env;
+
+  beforeEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+    delete process.env.BOLD_WEBHOOK_SECRET;
+  });
+
+  afterAll(() => {
+    process.env = ORIGINAL_ENV;
+  });
+
+  it('queda vacía si BOLD_WEBHOOK_SECRET no está definida (el webhook rechaza todo)', () => {
+    expect(configuration().boldPayments.webhookSecret).toBe('');
+  });
+
+  it('lee BOLD_WEBHOOK_SECRET', () => {
+    process.env.BOLD_WEBHOOK_SECRET = 'llave-de-prueba';
+    expect(configuration().boldPayments.webhookSecret).toBe('llave-de-prueba');
+  });
+});

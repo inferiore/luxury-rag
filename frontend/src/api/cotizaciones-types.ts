@@ -223,6 +223,22 @@ export interface PagosCotizacionDto {
   estadoBold?: string;
 }
 
+/** Spec 17: notificación recibida en el webhook de Bold (solo admin). */
+export type ResultadoEventoBold = 'pendiente' | 'procesado' | 'ignorado' | 'error';
+
+export interface EventoBoldDto {
+  id: string;
+  recibidoAt: string;
+  tipo: string | null;
+  eventoId: string | null;
+  paymentLink: string | null;
+  firmaValida: boolean;
+  resultado: ResultadoEventoBold;
+  detalle: string | null;
+  pagoId: string | null;
+  payload: unknown;
+}
+
 export interface CrearEnlacePayload {
   monto: number;
   descripcion?: string;

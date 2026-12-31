@@ -22,19 +22,23 @@ import {
   badgeEstado,
   copiarTexto,
   enlaceExpirado,
+  estadoEnvioRecibo,
   ETIQUETA_ESTADO,
   ETIQUETA_METODO,
+  hayEnlacesPendientes,
   hoyColombia,
   mensajeWhatsAppPago,
   montoSugerido,
   nuevoEnvioRecibo,
   payloadEnviarRecibo,
+  REFRESCO_PAGOS_MS,
   type EnvioReciboForm,
   validarMontoEnlace,
   validarPagoManual,
   whatsappUrl,
 } from '../../lib/pagos';
 import { isAdmin, useAuthStore } from '../../store/authStore';
+import { EventosBoldPago } from './EventosBoldPago';
 
 interface Props {
   cotizacionId: string;
@@ -64,7 +68,13 @@ export function PagosPanel(props: Props) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const query = useQuery({ queryKey, queryFn: () => getPagos(cotizacionId) });
+  // Spec 17: el webhook de Bold confirma pagos en segundo plano; mientras haya
+  // enlaces pendientes se refresca solo para mostrar el pago y el recibo.
+  const query = useQuery({
+    queryKey,
+    queryFn: () => getPagos(cotizacionId),
+    refetchInterval: (q) => (hayEnlacesPendientes(q.state.data) ? REFRESCO_PAGOS_MS : false),
+  });
   const data = query.data;
   const saldo = data?.resumen.saldo ?? 0;
 
@@ -400,8 +410,8 @@ export function PagosPanel(props: Props) {
                   <div className="pago-recibo">
                     <span>
                       Recibo N.º {String(pago.recibo.numero).padStart(3, '0')}
-                      {pago.recibo.anuladoAt && ' · anulado'}
-                      {pago.recibo.enviadoAt && ` · enviado a ${pago.recibo.enviadoA} (${fechaHora(pago.recibo.enviadoAt)})`}
+                      {' · '}
+                      {estadoEnvioRecibo(pago.recibo, fechaHora)}
                     </span>
                     <div className="pago-acciones">
                       <button
@@ -468,6 +478,8 @@ export function PagosPanel(props: Props) {
                     )}
                   </div>
                 )}
+
+                {admin && pago.metodo === 'bold' && <EventosBoldPago pagoId={pago.id} />}
 
                 {admin && pago.estado !== 'anulado' && (
                   <div className="pago-acciones">

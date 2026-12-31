@@ -79,6 +79,14 @@ describe('PagosRepository', () => {
     expect(saved).toEqual({ monto: 5, id: 'p1' });
   });
 
+  it('findPagoByBoldPaymentLink busca por el id del enlace (spec 17)', async () => {
+    await repository.findPagoByBoldPaymentLink('LNK_1');
+    expect(pagos.findOne).toHaveBeenCalledWith({
+      where: { boldPaymentLink: 'LNK_1' },
+      order: { createdAt: 'DESC' },
+    });
+  });
+
   it('cambiarEstado solo actualiza desde los estados indicados', async () => {
     await expect(
       repository.cambiarEstado('p1', ['pendiente'], { estado: 'vencido' }),

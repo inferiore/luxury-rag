@@ -2,8 +2,10 @@ import type {
   CotizacionDto,
   EnviarReciboPayload,
   EstadoPago,
+  EventoBoldDto,
   MetodoPago,
   PagoDto,
+  PagosCotizacionDto,
   ResumenPagosDto,
 } from '../api/cotizaciones-types';
 import { formatMoney, formatNumero } from './cotizacion';
@@ -152,4 +154,36 @@ export function payloadEnviarRecibo(form: EnvioReciboForm, hayFechas: boolean): 
     cc: parseEmails(form.cc),
     ...(hayFechas && form.incluirCalendario ? { incluirCalendario: true } : {}),
   };
+}
+
+/** Cada cuánto se refrescan los pagos mientras haya enlaces de Bold pendientes (el webhook los confirma solo). */
+export const REFRESCO_PAGOS_MS = 30_000;
+
+/** Hay enlaces de Bold pendientes: el webhook (spec 17) puede confirmarlos en cualquier momento. */
+export function hayEnlacesPendientes(data: PagosCotizacionDto | undefined): boolean {
+  return !!data?.pagos.some((p) => p.metodo === 'bold' && p.estado === 'pendiente');
+}
+
+/** Texto del estado de envío de un recibo: enviado, anulado o "sin enviar". */
+export function estadoEnvioRecibo(
+  recibo: Pick<NonNullable<PagoDto['recibo']>, 'enviadoAt' | 'enviadoA' | 'anuladoAt'>,
+  formatearFecha: (iso: string) => string,
+): string {
+  if (recibo.anuladoAt) return 'anulado';
+  if (recibo.enviadoAt) return `enviado a ${recibo.enviadoA ?? ''} (${formatearFecha(recibo.enviadoAt)})`;
+  return 'sin enviar';
+}
+
+export const ETIQUETA_RESULTADO_BOLD: Record<EventoBoldDto['resultado'], string> = {
+  pendiente: 'En proceso',
+  procesado: 'Procesado',
+  ignorado: 'Ignorado',
+  error: 'Error',
+};
+
+/** Clase del badge según el resultado del evento. */
+export function badgeResultadoBold(evento: Pick<EventoBoldDto, 'resultado' | 'firmaValida'>): string {
+  if (!evento.firmaValida || evento.resultado === 'error') return 'badge-error';
+  if (evento.resultado === 'procesado') return 'badge-success';
+  return 'badge-info';
 }

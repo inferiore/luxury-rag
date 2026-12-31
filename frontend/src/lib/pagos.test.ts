@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PagoDto, PagosCotizacionDto } from '../api/cotizaciones-types';
 import {
   badgeEstado,
+  badgeResultadoBold,
+  estadoEnvioRecibo,
+  hayEnlacesPendientes,
   BOLD_MAX_COP,
   copiarTexto,
   enlaceExpirado,
@@ -130,5 +134,36 @@ describe('envío del recibo con recordatorios (spec 16)', () => {
       to: undefined,
       cc: ['a@x.com', 'b@x.com'],
     });
+  });
+});
+
+describe('spec 17: webhook de Bold', () => {
+  const pagoBase = { metodo: 'bold', estado: 'pendiente' } as PagoDto;
+  const data = (pagos: PagoDto[]) =>
+    ({ cotizacionId: 'q1', resumen: { total: 1, pagado: 0, saldo: 1 }, pagos }) as PagosCotizacionDto;
+
+  it('hayEnlacesPendientes solo con enlaces Bold pendientes', () => {
+    expect(hayEnlacesPendientes(undefined)).toBe(false);
+    expect(hayEnlacesPendientes(data([pagoBase]))).toBe(true);
+    expect(hayEnlacesPendientes(data([{ ...pagoBase, estado: 'pagado' }]))).toBe(false);
+    expect(hayEnlacesPendientes(data([{ ...pagoBase, metodo: 'efectivo' }]))).toBe(false);
+  });
+
+  it('estadoEnvioRecibo: enviado, anulado o sin enviar', () => {
+    const fmt = (iso: string) => `F(${iso})`;
+    expect(estadoEnvioRecibo({ enviadoAt: null, enviadoA: null, anuladoAt: null }, fmt)).toBe('sin enviar');
+    expect(estadoEnvioRecibo({ enviadoAt: '2026-12-31', enviadoA: 'a@x.com', anuladoAt: null }, fmt)).toBe(
+      'enviado a a@x.com (F(2026-12-31))',
+    );
+    expect(estadoEnvioRecibo({ enviadoAt: '2026-12-31', enviadoA: 'a@x.com', anuladoAt: '2027-01-01' }, fmt)).toBe(
+      'anulado',
+    );
+  });
+
+  it('badgeResultadoBold', () => {
+    expect(badgeResultadoBold({ resultado: 'procesado', firmaValida: true })).toBe('badge-success');
+    expect(badgeResultadoBold({ resultado: 'error', firmaValida: true })).toBe('badge-error');
+    expect(badgeResultadoBold({ resultado: 'ignorado', firmaValida: false })).toBe('badge-error');
+    expect(badgeResultadoBold({ resultado: 'ignorado', firmaValida: true })).toBe('badge-info');
   });
 });

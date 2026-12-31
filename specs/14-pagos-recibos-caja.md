@@ -20,7 +20,7 @@ cambiar y se genera otro enlace.
 | Tema | Decisión |
 |---|---|
 | Monto del enlace | Editable; por defecto el **saldo pendiente** = total − Σ pagos `pagado`. Se rechazan montos ≤ 0 y por encima del saldo (un sobrepago generaría un recibo por más de lo que se debe). Los enlaces `pendiente` no descuentan saldo: pueden vencer sin pagarse. |
-| Confirmación | Sin webhook. Botón **Verificar pago** que consulta a Bold (`GET /online/link/v1/{payment_link}`) + **registro manual** de pagos recibidos por otros medios. |
+| Confirmación | Webhook de Bold desde la spec 17 (`17-webhook-bold.md`). Además, botón **Verificar pago** que consulta a Bold (`GET /online/link/v1/{payment_link}`) + **registro manual** de pagos recibidos por otros medios. |
 | Tope por enlace | `BOLD_MAX_AMOUNT_COP` = **30.000.000** (antes 5.000.000). Mínimo 1.000 y vencimiento 24 h sin cambios. Bold solo acepta pesos enteros. |
 | Anulación | Solo admin. El pago no se borra: pasa a `anulado`. Si tenía recibo, el recibo queda con `anulado_at`; su PDF se regenera con sello **ANULADO** y aviso, y ya no se puede enviar por email (sí descargar). Un enlace Bold anulado **sigue activo en Bold** hasta que vence (Bold no expone cómo cancelarlo): la UI lo advierte. Un pago anulado no se puede verificar. |
 | Numeración | Recibos con consecutivo propio (`recibos_caja.numero`, único) igual que las cotizaciones: `MAX + 1` con reintento si choca. Se muestra con 3 dígitos (`N° 012`). |
@@ -129,5 +129,5 @@ SQLite (sql.js): FKs, únicos, cascada, SET NULL y `down`.
 
 ## Pendiente / mejoras futuras
 
-- Webhook de Bold para confirmar pagos sin pulsar "Verificar".
+- ~~Webhook de Bold para confirmar pagos sin pulsar "Verificar".~~ Implementado en `17-webhook-bold.md` (2026-12-31).
 - Cancelar en Bold un enlace anulado, si Bold lo expone.

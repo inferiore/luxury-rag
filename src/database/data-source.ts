@@ -14,6 +14,7 @@ import { Sesion } from '../modules/usuarios/entities/sesion.entity';
 import { PasswordResetToken } from '../modules/usuarios/entities/password-reset-token.entity';
 import { CotizacionPago } from '../modules/pagos/entities/cotizacion-pago.entity';
 import { ReciboCaja } from '../modules/pagos/entities/recibo-caja.entity';
+import { BoldWebhookEvento } from '../modules/pagos/webhook/bold-webhook-evento.entity';
 
 dotenv.config();
 
@@ -50,6 +51,7 @@ const AppDataSource = new DataSource({
     PasswordResetToken,
     CotizacionPago,
     ReciboCaja,
+    BoldWebhookEvento,
   ],
   // gen_random_uuid() (pgcrypto, ya habilitada en InitialSchema) en vez de
   // uuid_generate_v4() para las columnas uuid generadas por TypeORM.

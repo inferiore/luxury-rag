@@ -1,11 +1,13 @@
 import type {
   CrearEnlacePayload,
   EnviarReciboPayload,
+  EventoBoldDto,
   PagoManualPayload,
   PagosCotizacionDto,
 } from './cotizaciones-types';
 import { descargarArchivo, type ArchivoDescargado } from './cotizaciones';
 import { apiRequest } from './http';
+import type { PaginatedResponse } from './types';
 
 // Spec 14: todas las mutaciones devuelven el estado completo de pagos de la cotización.
 
@@ -73,4 +75,17 @@ export function enviarRecibo(
 /** GET /recibos/:id/pdf */
 export function descargarReciboPdf(reciboId: string): Promise<ArchivoDescargado> {
   return descargarArchivo(`/recibos/${enc(reciboId)}/pdf`, 'recibo.pdf');
+}
+
+/** GET /webhooks/bold/eventos — notificaciones de Bold (solo admin, spec 17). */
+export function getEventosBold(
+  filtros: { pagoId?: string; page?: number } = {},
+): Promise<PaginatedResponse<EventoBoldDto>> {
+  const params = new URLSearchParams();
+  if (filtros.pagoId) params.set('pagoId', filtros.pagoId);
+  if (filtros.page) params.set('page', String(filtros.page));
+  const qs = params.toString();
+  return apiRequest<PaginatedResponse<EventoBoldDto>>(`/webhooks/bold/eventos${qs ? `?${qs}` : ''}`, {
+    errorLabel: 'cargar las notificaciones de Bold',
+  });
 }

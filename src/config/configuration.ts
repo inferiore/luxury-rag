@@ -66,6 +66,9 @@ export default () => {
         process.env.BOLD_LINK_EXPIRATION_HOURS ?? '24',
         10,
       ),
+      // Spec 17: llave secreta con la que Bold firma los webhooks. Vacía →
+      // el webhook rechaza todas las notificaciones.
+      webhookSecret: process.env.BOLD_WEBHOOK_SECRET ?? '',
     },
     // Spec 13: URL pública de la app (enlaces de recuperación de contraseña
     // y flag Secure de la cookie de sesión cuando es https).

@@ -1247,6 +1247,24 @@ details .pagos-form-grid {
   font-size: 14px;
 }
 
+.pago-eventos {
+  font-size: 13px;
+}
+
+.pago-eventos summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.pago-eventos-lista {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .pago-envio {
   display: flex;
   flex-wrap: wrap;

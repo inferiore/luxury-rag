@@ -79,6 +79,33 @@ export interface PagosCotizacion {
   estadoBold?: string;
 }
 
+/** Resultado de reconsultar a Bold (verificar y webhook). */
+interface SincronizacionBold {
+  /** Estado que reportó Bold; null si no se consultó (ya estaba pagado). */
+  estadoBold: string | null;
+  estadoPago: EstadoPago;
+  /** Esta llamada fue la que pasó el pago a `pagado`. */
+  confirmado: boolean;
+  recibo: ReciboCaja | null;
+}
+
+/** Envío automático del recibo tras el webhook (spec 17). */
+export interface EnvioAutomatico {
+  estado: 'enviado' | 'sin-email' | 'ya-enviado' | 'anulado' | 'error';
+  /** Destinatario (enviado / ya-enviado) o mensaje del error. */
+  detalle: string | null;
+}
+
+export interface ConfirmacionWebhook {
+  estadoBold: string | null;
+  estadoPago: EstadoPago;
+  confirmado: boolean;
+  reciboNumero: number | null;
+  /** El recibo ya tenía `enviado_at` antes de esta notificación. */
+  reciboEnviado: boolean;
+  envio: EnvioAutomatico | null;
+}
+
 export function toReciboPublico(r: ReciboCaja): ReciboPublico {
   return {
     id: r.id,
@@ -118,7 +145,7 @@ export function toPagoPublico(p: CotizacionPago): PagoPublico {
 
 /**
  * Pagos de cotizaciones y recibos de caja (spec 14): enlaces de Bold
- * (verificados a demanda, sin webhook), pagos manuales, anulación y recibos
+ * (verificados a demanda o por el webhook, spec 17), pagos manuales, anulación y recibos
  * en PDF guardados en disco y enviados por email.
  */
 @Injectable()
@@ -221,55 +248,50 @@ export class PagosService {
    * Consulta a Bold el estado del enlace. PAID → `pagado` + recibo;
    * EXPIRED → `vencido`. Idempotente: un pago ya `pagado` no vuelve a
    * consultar a Bold ni crea otro recibo (solo lo emite si faltara).
+   * No envía el recibo: eso lo hace el usuario (o el webhook, spec 17).
    */
   async verificar(pagoId: string): Promise<PagosCotizacion> {
     const pago = await this.findPago(pagoId);
     const cotizacion = await this.cotizaciones.findById(pago.cotizacionId);
-    if (pago.estado === 'pagado') {
-      await this.emitirRecibo(pago, cotizacion);
-      return this.estadoDe(cotizacion);
-    }
-    if (pago.metodo !== 'bold' || !pago.boldPaymentLink) {
-      throw new BadRequestException('Solo se verifican enlaces de Bold');
-    }
-    if (pago.estado === 'anulado') {
-      throw new BadRequestException('El pago está anulado');
-    }
-    if (!this.bold.isEnabled()) {
-      throw new ServiceUnavailableException(
-        'Los enlaces de pago no están configurados: define BOLD_API_KEY',
-      );
-    }
+    const r = await this.sincronizarConBold(pago, cotizacion);
+    const estado = await this.estadoDe(cotizacion);
+    return r.estadoBold ? { ...estado, estadoBold: r.estadoBold } : estado;
+  }
 
-    let status: Awaited<
-      ReturnType<BoldPaymentsService['getPaymentLinkStatus']>
-    >;
-    try {
-      status = await this.bold.getPaymentLinkStatus(pago.boldPaymentLink);
-    } catch (error) {
-      throw new BadGatewayException(
-        `No se pudo consultar el enlace en Bold: ${(error as Error).message}`,
-      );
+  /**
+   * Webhook de Bold (spec 17): la notificación solo dispara la misma
+   * reconsulta que `verificar` (nunca se confía en su contenido). Si ESTA
+   * llamada es la que pasa el pago a `pagado`, envía el recibo al cliente
+   * automáticamente (PDF + .ics si hay fechas); así un reintento o una
+   * notificación duplicada nunca reenvía nada. No lanza por fallos del
+   * envío: quedan en `envio`.
+   */
+  async confirmarDesdeWebhook(pagoId: string): Promise<ConfirmacionWebhook> {
+    const pago = await this.findPago(pagoId);
+    if (pago.estado === 'anulado') {
+      return {
+        estadoBold: null,
+        estadoPago: 'anulado',
+        confirmado: false,
+        reciboNumero: pago.recibo?.numero ?? null,
+        reciboEnviado: !!pago.recibo?.enviadoAt,
+        envio: null,
+      };
     }
-    const nuevo = mapBoldLinkStatus(status.status);
-    if (nuevo === 'pagado') {
-      const referencia =
-        [status.paymentMethod, status.transactionId]
-          .filter(Boolean)
-          .join(' · ') || pago.boldPaymentLink;
-      await this.repository.cambiarEstado(pago.id, ['pendiente', 'vencido'], {
-        estado: 'pagado',
-        pagadoAt: new Date(),
-        referencia: referencia.slice(0, 200),
-      });
-      const actualizado = await this.findPago(pago.id);
-      await this.emitirRecibo(actualizado, cotizacion);
-    } else if (nuevo === 'vencido' && pago.estado === 'pendiente') {
-      await this.repository.cambiarEstado(pago.id, ['pendiente'], {
-        estado: 'vencido',
-      });
-    }
-    return { ...(await this.estadoDe(cotizacion)), estadoBold: status.status };
+    const cotizacion = await this.cotizaciones.findById(pago.cotizacionId);
+    const r = await this.sincronizarConBold(pago, cotizacion);
+    const envio =
+      r.confirmado && r.recibo
+        ? await this.enviarReciboAutomatico(r.recibo.id)
+        : null;
+    return {
+      estadoBold: r.estadoBold,
+      estadoPago: r.estadoPago,
+      confirmado: r.confirmado,
+      reciboNumero: r.recibo?.numero ?? null,
+      reciboEnviado: !!r.recibo?.enviadoAt,
+      envio,
+    };
   }
 
   /**
@@ -314,27 +336,157 @@ export class PagosService {
         'El cliente no tiene email registrado: indica un destinatario',
       );
     }
+    await this.enviar(recibo, cotizacion, to, dto.cc, !!dto.incluirCalendario);
+    return this.estadoDe(cotizacion);
+  }
+
+  /**
+   * Envío automático tras confirmar un pago por webhook (spec 17): al email
+   * del cliente, con el PDF y el .ics (si hay líneas con fecha). Nunca
+   * reenvía un recibo que ya tiene `enviado_at` y nunca lanza: el resultado
+   * queda en el registro del evento.
+   */
+  async enviarReciboAutomatico(reciboId: string): Promise<EnvioAutomatico> {
+    try {
+      const recibo = await this.findRecibo(reciboId);
+      if (recibo.enviadoAt) {
+        return { estado: 'ya-enviado', detalle: recibo.enviadoA };
+      }
+      if (recibo.anuladoAt) return { estado: 'anulado', detalle: null };
+      const cotizacion = await this.cotizaciones.findById(recibo.cotizacionId);
+      const to = cotizacion.cliente?.email?.trim();
+      if (!to) return { estado: 'sin-email', detalle: null };
+      await this.enviar(recibo, cotizacion, to, undefined, true);
+      return { estado: 'enviado', detalle: to };
+    } catch (error) {
+      const message = (error as Error).message;
+      this.logger.error(
+        `No se pudo enviar automáticamente el recibo ${reciboId}: ${message}`,
+      );
+      return { estado: 'error', detalle: message };
+    }
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  /**
+   * Núcleo de `verificar` y del webhook: reconsulta a Bold y refleja el
+   * estado. El cambio de estado es condicional, así que con llamadas
+   * concurrentes solo una obtiene `confirmado: true`.
+   */
+  private async sincronizarConBold(
+    pago: CotizacionPago,
+    cotizacion: Cotizacion,
+  ): Promise<SincronizacionBold> {
+    if (pago.estado === 'pagado') {
+      const recibo = await this.emitirRecibo(pago, cotizacion);
+      return {
+        estadoBold: null,
+        estadoPago: 'pagado',
+        confirmado: false,
+        recibo,
+      };
+    }
+    if (pago.metodo !== 'bold' || !pago.boldPaymentLink) {
+      throw new BadRequestException('Solo se verifican enlaces de Bold');
+    }
+    if (pago.estado === 'anulado') {
+      throw new BadRequestException('El pago está anulado');
+    }
+    if (!this.bold.isEnabled()) {
+      throw new ServiceUnavailableException(
+        'Los enlaces de pago no están configurados: define BOLD_API_KEY',
+      );
+    }
+
+    let status: Awaited<
+      ReturnType<BoldPaymentsService['getPaymentLinkStatus']>
+    >;
+    try {
+      status = await this.bold.getPaymentLinkStatus(pago.boldPaymentLink);
+    } catch (error) {
+      throw new BadGatewayException(
+        `No se pudo consultar el enlace en Bold: ${(error as Error).message}`,
+      );
+    }
+    const nuevo = mapBoldLinkStatus(status.status);
+    if (nuevo === 'pagado') {
+      const referencia =
+        [status.paymentMethod, status.transactionId]
+          .filter(Boolean)
+          .join(' · ') || pago.boldPaymentLink;
+      const confirmado = await this.repository.cambiarEstado(
+        pago.id,
+        ['pendiente', 'vencido'],
+        {
+          estado: 'pagado',
+          pagadoAt: new Date(),
+          referencia: referencia.slice(0, 200),
+        },
+      );
+      const actualizado = await this.findPago(pago.id);
+      if (actualizado.estado !== 'pagado') {
+        // Otro proceso lo anuló entre la consulta y el cambio de estado.
+        return {
+          estadoBold: status.status,
+          estadoPago: actualizado.estado,
+          confirmado: false,
+          recibo: null,
+        };
+      }
+      const recibo = await this.emitirRecibo(actualizado, cotizacion);
+      return {
+        estadoBold: status.status,
+        estadoPago: 'pagado',
+        confirmado,
+        recibo,
+      };
+    }
+    if (nuevo === 'vencido' && pago.estado === 'pendiente') {
+      await this.repository.cambiarEstado(pago.id, ['pendiente'], {
+        estado: 'vencido',
+      });
+      return {
+        estadoBold: status.status,
+        estadoPago: 'vencido',
+        confirmado: false,
+        recibo: null,
+      };
+    }
+    return {
+      estadoBold: status.status,
+      estadoPago: pago.estado,
+      confirmado: false,
+      recibo: null,
+    };
+  }
+
+  /** Arma el email del recibo (PDF + .ics opcional), lo envía y lo marca enviado. */
+  private async enviar(
+    recibo: ReciboCaja,
+    cotizacion: Cotizacion,
+    to: string,
+    cc: string[] | undefined,
+    incluirCalendario: boolean,
+  ): Promise<void> {
     // Si el PDF no se puede generar no se envía nada ni se marca enviado.
     const pdf = await this.reciboPdf.obtener(recibo, recibo.pago!, cotizacion);
     // Spec 16: recordatorios opcionales del itinerario (sin fechas, no hay .ics).
-    const calendario = dto.incluirCalendario
+    const calendario = incluirCalendario
       ? calendarioParaEmail(cotizacion)
       : null;
     await this.mailer.send({
       to,
-      cc: dto.cc,
+      cc,
       ...buildReciboEmail(recibo, cotizacion, calendario?.seccion),
       attachments: [
         { filename: pdf.filename, content: pdf.content },
         ...(calendario ? [calendario.adjunto] : []),
       ],
     });
-    const destinatarios = [to, ...(dto.cc ?? [])].join(', ').slice(0, 500);
+    const destinatarios = [to, ...(cc ?? [])].join(', ').slice(0, 500);
     await this.repository.markReciboSent(recibo.id, destinatarios, new Date());
-    return this.estadoDe(cotizacion);
   }
-
-  // ---------------------------------------------------------------- helpers
 
   private async estadoDe(cotizacion: Cotizacion): Promise<PagosCotizacion> {
     const pagos = await this.repository.findByCotizacion(cotizacion.id);

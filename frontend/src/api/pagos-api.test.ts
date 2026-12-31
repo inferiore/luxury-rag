@@ -7,6 +7,7 @@ import {
   crearEnlacePago,
   descargarReciboPdf,
   enviarRecibo,
+  getEventosBold,
   getPagos,
   registrarPagoManual,
   verificarPago,
@@ -104,5 +105,19 @@ describe('api/pagos', () => {
     const err = await descargarArchivo('/x', 'r.pdf').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).status).toBeNull();
+  });
+
+  it('getEventosBold filtra por pago y página (spec 17)', async () => {
+    const PAGINA = { items: [], page: 2, limit: 20, total: 0, totalPages: 1 };
+    fetchMock.mockResolvedValue(jsonResponse(PAGINA));
+    await expect(getEventosBold({ pagoId: 'p 1', page: 2 })).resolves.toEqual(PAGINA);
+    expect(lastCall()).toMatchObject({
+      path: '/webhooks/bold/eventos?pagoId=p+1&page=2',
+      method: 'GET',
+      credentials: 'include',
+    });
+    fetchMock.mockClear();
+    await getEventosBold();
+    expect(lastCall().path).toBe('/webhooks/bold/eventos');
   });
 });

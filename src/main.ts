@@ -5,7 +5,9 @@ import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: el webhook de Bold (spec 17) verifica la firma sobre el cuerpo
+  // crudo (`req.rawBody`); el JSON parseado sigue disponible en `req.body`.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

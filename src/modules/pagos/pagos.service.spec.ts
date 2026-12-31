@@ -400,6 +400,199 @@ describe('PagosService', () => {
     });
   });
 
+  describe('verificar — concurrencia', () => {
+    it('si el pago se anuló entre la consulta y el cambio, no emite recibo', async () => {
+      bold.getPaymentLinkStatus.mockResolvedValue({
+        status: 'PAID',
+        transactionId: null,
+        paymentMethod: null,
+        total: null,
+      });
+      repo.cambiarEstado.mockResolvedValue(false);
+      repo.findPagoById
+        .mockResolvedValueOnce(pago())
+        .mockResolvedValueOnce(pago({ estado: 'anulado' }));
+      const estado = await service.verificar('p1');
+      expect(repo.createRecibo).not.toHaveBeenCalled();
+      expect(estado.estadoBold).toBe('PAID');
+    });
+
+    it('verificar nunca envía el recibo automáticamente', async () => {
+      bold.getPaymentLinkStatus.mockResolvedValue({
+        status: 'PAID',
+        transactionId: null,
+        paymentMethod: null,
+        total: null,
+      });
+      repo.findPagoById
+        .mockResolvedValueOnce(pago())
+        .mockResolvedValueOnce(pago({ estado: 'pagado' }));
+      await service.verificar('p1');
+      expect(repo.createRecibo).toHaveBeenCalled();
+      expect(mailer.send).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('confirmarDesdeWebhook (spec 17)', () => {
+    const PAID = {
+      status: 'PAID',
+      transactionId: 'TX_1',
+      paymentMethod: 'PSE',
+      total: 400_000,
+    };
+
+    beforeEach(() => {
+      bold.getPaymentLinkStatus.mockResolvedValue(PAID);
+      repo.findPagoById.mockResolvedValueOnce(pago()).mockResolvedValueOnce(
+        pago({
+          estado: 'pagado',
+          pagadoAt: new Date('2026-12-31T15:00:00Z'),
+        }),
+      );
+      repo.findReciboById.mockResolvedValue(
+        recibo({ id: 'r9', numero: 4, enviadoAt: null }),
+      );
+    });
+
+    it('PAID confirmado → pagado, recibo y envío automático con PDF (+ .ics si hay fechas)', async () => {
+      cotizaciones.findById.mockResolvedValue(
+        cotizacion({
+          items: [
+            { orden: 0, nombre: 'City Tour', fechaServicio: '2027-01-10' },
+          ] as Cotizacion['items'],
+        }),
+      );
+      const r = await service.confirmarDesdeWebhook('p1');
+      expect(repo.cambiarEstado).toHaveBeenCalledWith(
+        'p1',
+        ['pendiente', 'vencido'],
+        expect.objectContaining({ estado: 'pagado' }),
+      );
+      expect(repo.createRecibo).toHaveBeenCalledTimes(1);
+      const msg = mailer.send.mock.calls[0][0];
+      expect(msg.to).toBe('ana@example.com');
+      expect(msg.attachments).toHaveLength(2);
+      expect(repo.markReciboSent).toHaveBeenCalledWith(
+        'r9',
+        'ana@example.com',
+        expect.any(Date),
+      );
+      expect(r).toEqual({
+        estadoBold: 'PAID',
+        estadoPago: 'pagado',
+        confirmado: true,
+        reciboNumero: 4,
+        reciboEnviado: false,
+        envio: { estado: 'enviado', detalle: 'ana@example.com' },
+      });
+    });
+
+    it('sin fechas en la cotización envía solo el PDF', async () => {
+      await service.confirmarDesdeWebhook('p1');
+      expect(mailer.send.mock.calls[0][0].attachments).toHaveLength(1);
+    });
+
+    it('cliente sin email → no envía y lo indica', async () => {
+      cotizaciones.findById.mockResolvedValue(
+        cotizacion({
+          cliente: { nombresApellidos: 'Ana', email: null } as never,
+        }),
+      );
+      const r = await service.confirmarDesdeWebhook('p1');
+      expect(mailer.send).not.toHaveBeenCalled();
+      expect(repo.markReciboSent).not.toHaveBeenCalled();
+      expect(r.envio).toEqual({ estado: 'sin-email', detalle: null });
+      expect(r.confirmado).toBe(true);
+    });
+
+    it('fallo de Resend → el pago sigue confirmado, recibo sin marcar enviado', async () => {
+      mailer.send.mockRejectedValue(new BadGatewayException('Resend 500'));
+      const r = await service.confirmarDesdeWebhook('p1');
+      expect(r.confirmado).toBe(true);
+      expect(r.envio).toEqual({ estado: 'error', detalle: 'Resend 500' });
+      expect(repo.markReciboSent).not.toHaveBeenCalled();
+    });
+
+    it('si otro proceso ya lo confirmó (cambio condicional sin efecto) no envía', async () => {
+      repo.cambiarEstado.mockResolvedValue(false);
+      const r = await service.confirmarDesdeWebhook('p1');
+      expect(r.confirmado).toBe(false);
+      expect(mailer.send).not.toHaveBeenCalled();
+    });
+
+    it('un pago ya pagado no reconsulta a Bold ni reenvía', async () => {
+      repo.findPagoById.mockReset();
+      repo.findPagoById.mockResolvedValue(
+        pago({ estado: 'pagado', recibo: recibo({ numero: 3 }) }),
+      );
+      const r = await service.confirmarDesdeWebhook('p1');
+      expect(bold.getPaymentLinkStatus).not.toHaveBeenCalled();
+      expect(mailer.send).not.toHaveBeenCalled();
+      expect(r).toMatchObject({
+        estadoBold: null,
+        confirmado: false,
+        reciboNumero: 3,
+        reciboEnviado: false,
+        envio: null,
+      });
+    });
+
+    it('un pago anulado no se toca', async () => {
+      repo.findPagoById.mockReset();
+      repo.findPagoById.mockResolvedValue(pago({ estado: 'anulado' }));
+      const r = await service.confirmarDesdeWebhook('p1');
+      expect(bold.getPaymentLinkStatus).not.toHaveBeenCalled();
+      expect(r.estadoPago).toBe('anulado');
+    });
+
+    it('Bold sin PAID → no confirma ni envía', async () => {
+      bold.getPaymentLinkStatus.mockResolvedValue({
+        ...PAID,
+        status: 'ACTIVE',
+      });
+      const r = await service.confirmarDesdeWebhook('p1');
+      expect(r).toMatchObject({ estadoBold: 'ACTIVE', confirmado: false });
+      expect(repo.cambiarEstado).not.toHaveBeenCalled();
+      expect(mailer.send).not.toHaveBeenCalled();
+    });
+
+    it('propaga el fallo de Bold (queda como error del evento)', async () => {
+      bold.getPaymentLinkStatus.mockRejectedValue(new Error('timeout'));
+      await expect(service.confirmarDesdeWebhook('p1')).rejects.toBeInstanceOf(
+        BadGatewayException,
+      );
+    });
+  });
+
+  describe('enviarReciboAutomatico (spec 17)', () => {
+    it('nunca reenvía un recibo que ya tiene enviado_at', async () => {
+      repo.findReciboById.mockResolvedValue(
+        recibo({ enviadoAt: new Date(), enviadoA: 'ana@example.com' }),
+      );
+      await expect(service.enviarReciboAutomatico('r1')).resolves.toEqual({
+        estado: 'ya-enviado',
+        detalle: 'ana@example.com',
+      });
+      expect(mailer.send).not.toHaveBeenCalled();
+    });
+
+    it('no envía recibos anulados', async () => {
+      repo.findReciboById.mockResolvedValue(
+        recibo({ enviadoAt: null, anuladoAt: new Date() }),
+      );
+      await expect(service.enviarReciboAutomatico('r1')).resolves.toEqual({
+        estado: 'anulado',
+        detalle: null,
+      });
+    });
+
+    it('no lanza si el recibo no existe', async () => {
+      repo.findReciboById.mockResolvedValue(null);
+      const r = await service.enviarReciboAutomatico('r1');
+      expect(r.estado).toBe('error');
+    });
+  });
+
   describe('anular', () => {
     it('anula el pago y su recibo', async () => {
       repo.findPagoById.mockResolvedValue(

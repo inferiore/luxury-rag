@@ -60,6 +60,16 @@ export class PagosRepository {
     });
   }
 
+  /** Pago de un enlace de Bold (`LNK_…`), para el webhook (spec 17). */
+  findPagoByBoldPaymentLink(
+    boldPaymentLink: string,
+  ): Promise<CotizacionPago | null> {
+    return this.pagos.findOne({
+      where: { boldPaymentLink },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
   createPago(data: NuevoPago): Promise<CotizacionPago> {
     return this.pagos.save(this.pagos.create(data));
   }
