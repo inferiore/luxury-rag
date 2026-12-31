@@ -1,4 +1,5 @@
-import configuration from './configuration';
+import { resolve } from 'path';
+import configuration, { DEFAULT_PDF_STORAGE_DIR } from './configuration';
 
 // `configuration` es una factory (`() => ({...})`) que lee `process.env` en
 // el momento en que se invoca, no al importar el módulo — no hace falta
@@ -41,5 +42,32 @@ describe('configuration — langfuse.host resolution (spec 09)', () => {
 
     expect(config.langfuse.host).toBe('https://cloud.langfuse.com');
     expect(config.langfuse.usingDeprecatedHostAlias).toBe(false);
+  });
+});
+
+describe('configuration — pdf.storageDir (spec 12)', () => {
+  const ORIGINAL_ENV = process.env;
+
+  beforeEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+    delete process.env.PDF_STORAGE_DIR;
+  });
+
+  afterAll(() => {
+    process.env = ORIGINAL_ENV;
+  });
+
+  it('usa PDF_STORAGE_DIR cuando está definida', () => {
+    process.env.PDF_STORAGE_DIR = '/data/pdfs';
+    expect(configuration().pdf.storageDir).toBe('/data/pdfs');
+  });
+
+  it('sin PDF_STORAGE_DIR (o vacía) usa storage/cotizaciones bajo el cwd', () => {
+    expect(configuration().pdf.storageDir).toBe(DEFAULT_PDF_STORAGE_DIR);
+    process.env.PDF_STORAGE_DIR = '';
+    expect(configuration().pdf.storageDir).toBe(DEFAULT_PDF_STORAGE_DIR);
+    expect(DEFAULT_PDF_STORAGE_DIR).toBe(
+      resolve(process.cwd(), 'storage', 'cotizaciones'),
+    );
   });
 });

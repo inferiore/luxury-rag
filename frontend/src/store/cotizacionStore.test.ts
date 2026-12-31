@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ClienteDto, CotizacionDto, ProductoDto } from '../api/cotizaciones-types';
+import { firmaDraft, tieneCambiosSinGuardar } from '../lib/cotizacion';
 import { useCotizacionStore } from './cotizacionStore';
 
 const producto = (id: string, precio = 100) =>
@@ -82,5 +83,26 @@ describe('cotizacionStore', () => {
     expect(state().draft).toMatchObject({ id: 'q1', numero: 3, tipo: 'itinerario' });
     state().nueva();
     expect(state().draft.id).toBeNull();
+  });
+
+  it('firmaGuardada: se fija al cargar, detecta ediciones y se limpia con nueva', () => {
+    expect(state().firmaGuardada).toBeNull();
+    state().cargar({
+      id: 'q1',
+      numero: 3,
+      tipo: 'cotizacion',
+      estado: 'borrador',
+      cliente: { id: 'c1' },
+      fechaEmision: '2027-01-01',
+      descuento: 0,
+      observaciones: null,
+      items: [],
+    } as unknown as CotizacionDto);
+    expect(state().firmaGuardada).toBe(firmaDraft(state().draft));
+    expect(tieneCambiosSinGuardar(state().draft, state().firmaGuardada)).toBe(false);
+    state().setDescuento(1000);
+    expect(tieneCambiosSinGuardar(state().draft, state().firmaGuardada)).toBe(true);
+    state().nueva();
+    expect(state().firmaGuardada).toBeNull();
   });
 });

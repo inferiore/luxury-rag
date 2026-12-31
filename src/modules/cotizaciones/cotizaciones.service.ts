@@ -15,6 +15,10 @@ import {
 import { EnviarCotizacionDto, UpsertCotizacionDto } from './dto/cotizacion.dto';
 import { Cotizacion } from './entities/cotizacion.entity';
 import { ResendMailer } from '../mail/resend.mailer';
+import {
+  CotizacionPdf,
+  CotizacionPdfService,
+} from './pdf/cotizacion-pdf.service';
 
 @Injectable()
 export class CotizacionesService {
@@ -23,6 +27,7 @@ export class CotizacionesService {
     private readonly clientesService: ClientesService,
     private readonly productosService: ProductosService,
     private readonly mailer: ResendMailer,
+    private readonly pdfService: CotizacionPdfService,
   ) {}
 
   findRecent(search?: string): Promise<Cotizacion[]> {
@@ -57,9 +62,21 @@ export class CotizacionesService {
       );
     }
     const email = buildCotizacionEmail(cotizacion);
-    await this.mailer.send({ to, cc: dto.cc, ...email });
+    // Si el PDF no se puede generar no se envía nada ni se marca como enviada.
+    const pdf = await this.pdfService.obtener(cotizacion);
+    await this.mailer.send({
+      to,
+      cc: dto.cc,
+      ...email,
+      attachments: [{ filename: pdf.filename, content: pdf.content }],
+    });
     await this.repository.markSent(id, to, new Date());
     return this.findById(id);
+  }
+
+  /** PDF vigente de la cotización (desde disco o recién generado). */
+  async obtenerPdf(id: string): Promise<CotizacionPdf> {
+    return this.pdfService.obtener(await this.findById(id));
   }
 
   /**

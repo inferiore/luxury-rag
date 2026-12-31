@@ -47,6 +47,12 @@ RUN npm ci --omit=dev
 COPY --from=builder /app/dist ./dist
 COPY --from=frontend-builder /app/frontend/dist ./public
 
+# Spec 12: PDFs de cotizaciones (PDF_STORAGE_DIR). docker-compose monta aquí
+# el volumen nombrado rag_pdfs; crear la carpeta en la imagen hace que el
+# volumen nuevo se inicialice con ella. El contenedor corre como root, así
+# que puede escribir sin ajustar permisos.
+RUN mkdir -p /app/storage/cotizaciones
+
 EXPOSE 3000
 
 # Runs pending TypeORM migrations (schema lives only in migrations, see

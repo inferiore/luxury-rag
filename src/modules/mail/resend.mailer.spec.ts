@@ -112,6 +112,37 @@ describe('ResendMailer', () => {
     expect(body).not.toHaveProperty('reply_to');
   });
 
+  it('envía los adjuntos en base64', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ id: 'em_1' }),
+    });
+    await mailer.send({
+      ...message,
+      attachments: [
+        { filename: 'Cotizacion-007.pdf', content: Buffer.from('%PDF-1.3') },
+      ],
+    });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(body.attachments).toEqual([
+      {
+        filename: 'Cotizacion-007.pdf',
+        content: Buffer.from('%PDF-1.3').toString('base64'),
+      },
+    ]);
+  });
+
+  it('omite attachments si la lista está vacía', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ id: 'em_1' }),
+    });
+    await mailer.send({ ...message, attachments: [] });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).not.toHaveProperty('attachments');
+  });
+
   it('responde 502 con el mensaje de Resend si rechaza el envío', async () => {
     fetchMock.mockResolvedValue({
       ok: false,

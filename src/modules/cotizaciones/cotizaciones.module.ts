@@ -8,6 +8,8 @@ import { CotizacionesService } from './cotizaciones.service';
 import { CotizacionItem } from './entities/cotizacion-item.entity';
 import { Cotizacion } from './entities/cotizacion.entity';
 import { MailModule } from '../mail/mail.module';
+import { CotizacionPdfService } from './pdf/cotizacion-pdf.service';
+import { CotizacionPdfStorage } from './pdf/cotizacion-pdf.storage';
 
 @Module({
   imports: [
@@ -17,6 +19,11 @@ import { MailModule } from '../mail/mail.module';
     MailModule,
   ],
   controllers: [CotizacionesController],
-  providers: [CotizacionesService, CotizacionesRepository],
+  providers: [
+    CotizacionesService,
+    CotizacionesRepository,
+    CotizacionPdfService,
+    CotizacionPdfStorage,
+  ],
 })
 export class CotizacionesModule {}

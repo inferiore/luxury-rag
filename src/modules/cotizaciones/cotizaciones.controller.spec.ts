@@ -8,7 +8,7 @@ describe('CotizacionesController', () => {
   let service: jest.Mocked<
     Pick<
       CotizacionesService,
-      'findRecent' | 'findById' | 'create' | 'update' | 'enviar'
+      'findRecent' | 'findById' | 'create' | 'update' | 'enviar' | 'obtenerPdf'
     >
   >;
   const dto = {
@@ -23,6 +23,10 @@ describe('CotizacionesController', () => {
       create: jest.fn().mockResolvedValue({ id: 'q1' }),
       update: jest.fn().mockResolvedValue({ id: 'q1' }),
       enviar: jest.fn().mockResolvedValue({ id: 'q1' }),
+      obtenerPdf: jest.fn().mockResolvedValue({
+        filename: 'Itinerario-007.pdf',
+        content: Buffer.from('%PDF-1.3'),
+      }),
     };
     controller = new CotizacionesController(
       service as unknown as CotizacionesService,
@@ -49,5 +53,18 @@ describe('CotizacionesController', () => {
     expect(service.update).toHaveBeenCalledWith('q1', dto);
     await controller.enviar('q1', { to: 'a@x.com' });
     expect(service.enviar).toHaveBeenCalledWith('q1', { to: 'a@x.com' });
+  });
+
+  it('pdf devuelve el archivo como descarga application/pdf', async () => {
+    const file = await controller.pdf('q1');
+    expect(service.obtenerPdf).toHaveBeenCalledWith('q1');
+    expect(file.getHeaders()).toEqual({
+      type: 'application/pdf',
+      disposition: 'attachment; filename="Itinerario-007.pdf"',
+      length: 8,
+    });
+    const chunks: Buffer[] = [];
+    for await (const chunk of file.getStream()) chunks.push(chunk as Buffer);
+    expect(Buffer.concat(chunks).toString()).toBe('%PDF-1.3');
   });
 });

@@ -5,6 +5,7 @@ import {
   describeCliente,
   draftDesdeCotizacion,
   emptyDraft,
+  firmaDraft,
   formatMoney,
   formatNumero,
   lineaDesdeProducto,
@@ -12,6 +13,7 @@ import {
   nextLineKey,
   parseAmount,
   round2,
+  tieneCambiosSinGuardar,
   toUpsertPayload,
   validarDraft,
   type CotizacionDraft,
@@ -222,5 +224,40 @@ describe('formatos', () => {
 
   it('describeCliente', () => {
     expect(describeCliente(cliente)).toBe('Ana Pérez · CC 123');
+  });
+});
+
+describe('firmaDraft / tieneCambiosSinGuardar', () => {
+  it('la firma ignora claves de UI, el producto cargado y espacios sobrantes', () => {
+    const a = draft({ id: 'q1', observaciones: 'nota' });
+    const b = draft({
+      id: 'q1',
+      observaciones: ' nota ',
+      lineas: [linea({ key: 'otra', producto, nombre: ' Pao Pao ' })],
+    });
+    expect(firmaDraft(b)).toBe(firmaDraft(a));
+  });
+
+  it('la firma cambia con cliente, tipo, fecha, descuento o líneas', () => {
+    const base = firmaDraft(draft());
+    expect(firmaDraft(draft({ cliente: null }))).not.toBe(base);
+    expect(firmaDraft(draft({ tipo: 'itinerario' }))).not.toBe(base);
+    expect(firmaDraft(draft({ fechaEmision: '2027-01-01' }))).not.toBe(base);
+    expect(firmaDraft(draft({ descuento: 1 }))).not.toBe(base);
+    expect(firmaDraft(draft({ lineas: [linea({ cantidad: 2 })] }))).not.toBe(base);
+    expect(firmaDraft(draft({ lineas: [] }))).not.toBe(base);
+  });
+
+  it('sin id o sin firma guardada siempre hay cambios', () => {
+    const d = draft();
+    expect(tieneCambiosSinGuardar(d, firmaDraft(d))).toBe(true);
+    expect(tieneCambiosSinGuardar(draft({ id: 'q1' }), null)).toBe(true);
+  });
+
+  it('compara contra la firma guardada', () => {
+    const guardado = draft({ id: 'q1' });
+    const firma = firmaDraft(guardado);
+    expect(tieneCambiosSinGuardar(guardado, firma)).toBe(false);
+    expect(tieneCambiosSinGuardar({ ...guardado, descuento: 5 }, firma)).toBe(true);
   });
 });

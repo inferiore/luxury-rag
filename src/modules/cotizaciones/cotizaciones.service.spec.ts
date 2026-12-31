@@ -7,6 +7,7 @@ import { CotizacionesService } from './cotizaciones.service';
 import { UpsertCotizacionDto } from './dto/cotizacion.dto';
 import { Cotizacion } from './entities/cotizacion.entity';
 import { ResendMailer } from '../mail/resend.mailer';
+import { CotizacionPdfService } from './pdf/cotizacion-pdf.service';
 
 describe('CotizacionesService', () => {
   let service: CotizacionesService;
@@ -23,6 +24,8 @@ describe('CotizacionesService', () => {
   let clientes: jest.Mocked<Pick<ClientesService, 'findById'>>;
   let productos: jest.Mocked<Pick<ProductosService, 'findManyByIds'>>;
   let mailer: jest.Mocked<Pick<ResendMailer, 'send'>>;
+  let pdfService: jest.Mocked<Pick<CotizacionPdfService, 'obtener'>>;
+  const PDF = { filename: 'Cotizacion-001.pdf', content: Buffer.from('%PDF') };
 
   const PRODUCTO_ID = '11111111-1111-4111-8111-111111111111';
   const cotizacion = (over: Partial<Cotizacion> = {}) =>
@@ -68,11 +71,13 @@ describe('CotizacionesService', () => {
         ),
     };
     mailer = { send: jest.fn().mockResolvedValue({ id: 'em_1' }) };
+    pdfService = { obtener: jest.fn().mockResolvedValue(PDF) };
     service = new CotizacionesService(
       repository as unknown as CotizacionesRepository,
       clientes as unknown as ClientesService,
       productos as unknown as ProductosService,
       mailer as unknown as ResendMailer,
+      pdfService as unknown as CotizacionPdfService,
     );
   });
 
@@ -188,6 +193,22 @@ describe('CotizacionesService', () => {
     });
   });
 
+  describe('obtenerPdf', () => {
+    it('carga la cotización y delega en el servicio de PDF', async () => {
+      await expect(service.obtenerPdf('q1')).resolves.toBe(PDF);
+      expect(repository.findById).toHaveBeenCalledWith('q1');
+      expect(pdfService.obtener).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'q1' }),
+      );
+    });
+
+    it('404 si la cotización no existe', async () => {
+      repository.findById.mockResolvedValue(null);
+      await expect(service.obtenerPdf('q9')).rejects.toThrow(NotFoundException);
+      expect(pdfService.obtener).not.toHaveBeenCalled();
+    });
+  });
+
   describe('enviar', () => {
     it('envía al email del cliente y marca como enviada', async () => {
       await service.enviar('q1', {});
@@ -217,6 +238,23 @@ describe('CotizacionesService', () => {
         BadRequestException,
       );
       expect(mailer.send).not.toHaveBeenCalled();
+    });
+
+    it('adjunta el PDF de la cotización', async () => {
+      await service.enviar('q1', {});
+      expect(pdfService.obtener).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'q1' }),
+      );
+      expect(mailer.send.mock.calls[0][0].attachments).toEqual([
+        { filename: 'Cotizacion-001.pdf', content: PDF.content },
+      ]);
+    });
+
+    it('si el PDF no se puede generar no envía ni marca como enviada', async () => {
+      pdfService.obtener.mockRejectedValue(new Error('pdf roto'));
+      await expect(service.enviar('q1', {})).rejects.toThrow('pdf roto');
+      expect(mailer.send).not.toHaveBeenCalled();
+      expect(repository.markSent).not.toHaveBeenCalled();
     });
 
     it('no marca como enviada si el envío falla', async () => {

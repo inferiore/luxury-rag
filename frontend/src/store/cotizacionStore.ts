@@ -8,6 +8,7 @@ import type {
 import {
   draftDesdeCotizacion,
   emptyDraft,
+  firmaDraft,
   lineaDesdeProducto,
   type CotizacionDraft,
   type LineaDraft,
@@ -19,6 +20,8 @@ import {
  */
 interface CotizacionState {
   draft: CotizacionDraft;
+  /** firmaDraft de la última versión cargada/guardada; null si es nueva. */
+  firmaGuardada: string | null;
   setCliente: (cliente: ClienteDto | null) => void;
   setTipo: (tipo: TipoCotizacion) => void;
   setFechaEmision: (fecha: string) => void;
@@ -38,6 +41,7 @@ export const useCotizacionStore = create<CotizacionState>((set) => {
 
   return {
     draft: emptyDraft(),
+    firmaGuardada: null,
     setCliente: (cliente) => patch({ cliente }),
     setTipo: (tipo) => patch({ tipo }),
     setFechaEmision: (fechaEmision) => patch({ fechaEmision }),
@@ -80,7 +84,10 @@ export const useCotizacionStore = create<CotizacionState>((set) => {
         return { draft: { ...s.draft, lineas } };
       }),
 
-    cargar: (cotizacion) => set({ draft: draftDesdeCotizacion(cotizacion) }),
-    nueva: () => set({ draft: emptyDraft() }),
+    cargar: (cotizacion) => {
+      const draft = draftDesdeCotizacion(cotizacion);
+      set({ draft, firmaGuardada: firmaDraft(draft) });
+    },
+    nueva: () => set({ draft: emptyDraft(), firmaGuardada: null }),
   };
 });

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { getCotizacion, listCotizaciones } from '../../api/cotizaciones';
 import { ApiError } from '../../api/types';
 import { formatMoney, formatNumero } from '../../lib/cotizacion';
+import { descargarYGuardarPdf } from '../../lib/descargas';
 import { useCotizacionStore } from '../../store/cotizacionStore';
 
 export function CotizacionesRecientes({ onOpen }: { onOpen?: () => void }) {
@@ -27,6 +28,8 @@ export function CotizacionesRecientes({ onOpen }: { onOpen?: () => void }) {
     },
   });
 
+  const pdf = useMutation({ mutationFn: descargarYGuardarPdf });
+
   return (
     <section className="panel">
       <h2>Cotizaciones guardadas</h2>
@@ -42,6 +45,11 @@ export function CotizacionesRecientes({ onOpen }: { onOpen?: () => void }) {
       {query.isError && (
         <p className="status status-error" role="alert">
           {query.error instanceof ApiError ? query.error.message : 'Error al listar.'}
+        </p>
+      )}
+      {pdf.isError && (
+        <p className="status status-error" role="alert">
+          {pdf.error instanceof ApiError ? pdf.error.message : 'No se pudo descargar el PDF.'}
         </p>
       )}
       {abrir.isError && (
@@ -60,19 +68,20 @@ export function CotizacionesRecientes({ onOpen }: { onOpen?: () => void }) {
             <th>Emisión</th>
             <th className="col-money">Total</th>
             <th>Estado</th>
+            <th aria-label="PDF" />
           </tr>
         </thead>
         <tbody>
           {query.isLoading && (
             <tr>
-              <td colSpan={6} className="empty-row">
+              <td colSpan={7} className="empty-row">
                 Cargando…
               </td>
             </tr>
           )}
           {query.isSuccess && !query.data.length && (
             <tr>
-              <td colSpan={6} className="empty-row">
+              <td colSpan={7} className="empty-row">
                 No hay cotizaciones.
               </td>
             </tr>
@@ -96,6 +105,22 @@ export function CotizacionesRecientes({ onOpen }: { onOpen?: () => void }) {
                 >
                   {c.estado}
                 </span>
+              </td>
+              <td>
+                <button
+                  type="button"
+                  className="icon-button"
+                  disabled={pdf.isPending && pdf.variables === c.id}
+                  title={`Descargar PDF N.º ${formatNumero(c.numero)}`}
+                  aria-label={`Descargar PDF N.º ${formatNumero(c.numero)}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    pdf.mutate(c.id);
+                  }}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  {pdf.isPending && pdf.variables === c.id ? '…' : 'PDF'}
+                </button>
               </td>
             </tr>
           ))}

@@ -8,12 +8,18 @@ import { ConfigService } from '@nestjs/config';
 export const RESEND_API_URL = 'https://api.resend.com/emails';
 const RESEND_TIMEOUT_MS = 15_000;
 
+export interface MailAttachment {
+  filename: string;
+  content: Buffer;
+}
+
 export interface MailMessage {
   to: string;
   cc?: string[];
   subject: string;
   html: string;
   text: string;
+  attachments?: MailAttachment[];
 }
 
 /**
@@ -60,6 +66,13 @@ export class ResendMailer {
     if (message.cc?.length) payload.cc = message.cc;
     if (bcc.length) payload.bcc = bcc;
     if (replyTo.length) payload.reply_to = replyTo;
+    if (message.attachments?.length) {
+      // Resend recibe el contenido de cada adjunto en base64.
+      payload.attachments = message.attachments.map((a) => ({
+        filename: a.filename,
+        content: a.content.toString('base64'),
+      }));
+    }
 
     let response: Response;
     try {

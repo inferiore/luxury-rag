@@ -210,4 +210,19 @@ describe('CotizacionesRepository', () => {
       { estado: 'enviada', enviadaA: 'ana@x.com', enviadaAt: at },
     );
   });
+
+  it('savePdfRef guarda la referencia sin mover updated_at', async () => {
+    const at = new Date('2027-01-02T10:00:00Z');
+    const updatedAt = new Date('2027-01-01T08:00:00Z');
+    const ref = {
+      pdfPath: 'q1/Cotizacion-001.pdf',
+      pdfHash: 'abc',
+      pdfGeneratedAt: at,
+    };
+    await repository.savePdfRef('q1', ref, updatedAt);
+    expect(typeorm.update).toHaveBeenCalledWith(
+      { id: 'q1' },
+      { ...ref, updatedAt },
+    );
+  });
 });

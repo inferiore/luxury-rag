@@ -1,3 +1,16 @@
+import { resolve } from 'path';
+
+/**
+ * Spec 12: carpeta de PDFs de cotizaciones si PDF_STORAGE_DIR no está
+ * definida. En el contenedor (cwd /app) queda en /app/storage/cotizaciones,
+ * montada como volumen; en dev, rag/storage/cotizaciones (en .gitignore).
+ */
+export const DEFAULT_PDF_STORAGE_DIR = resolve(
+  process.cwd(),
+  'storage',
+  'cotizaciones',
+);
+
 export default () => {
   const llmProviderName = process.env.LLM_PROVIDER ?? 'ollama';
 
@@ -65,6 +78,10 @@ export default () => {
       from: process.env.QUOTES_EMAIL_FROM ?? '',
       replyTo: process.env.QUOTES_EMAIL_REPLY_TO ?? '',
       bcc: process.env.QUOTES_EMAIL_BCC ?? '',
+    },
+    // Spec 12: PDFs de cotizaciones persistidos en disco (volumen Docker).
+    pdf: {
+      storageDir: process.env.PDF_STORAGE_DIR || DEFAULT_PDF_STORAGE_DIR,
     },
   };
 };

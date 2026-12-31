@@ -113,6 +113,12 @@ describe('buildCotizacionEmail', () => {
     expect(text).toContain('Pao Pao · 2 ×');
   });
 
+  it('menciona el PDF adjunto en HTML y texto', () => {
+    const { html, text } = buildCotizacionEmail(cotizacion());
+    expect(html).toContain('También la adjuntamos en PDF.');
+    expect(text).toContain('Adjuntamos tu cotización en PDF.');
+  });
+
   it('escapa contenido del usuario (sin inyección HTML)', () => {
     const { html } = buildCotizacionEmail(
       cotizacion({

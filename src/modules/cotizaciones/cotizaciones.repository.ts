@@ -130,6 +130,18 @@ export class CotizacionesRepository {
     );
   }
 
+  /**
+   * Guarda la referencia al PDF generado. Conserva `updated_at` a propósito:
+   * generar el PDF no modifica la cotización.
+   */
+  async savePdfRef(
+    id: string,
+    ref: { pdfPath: string; pdfHash: string; pdfGeneratedAt: Date },
+    updatedAt: Date,
+  ): Promise<void> {
+    await this.repository.update({ id }, { ...ref, updatedAt });
+  }
+
   private async nextNumero(manager: EntityManager): Promise<number> {
     const raw = await manager
       .getRepository(Cotizacion)

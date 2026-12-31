@@ -80,6 +80,18 @@ export class Cotizacion {
   @Column({ name: 'enviada_a', type: 'varchar', length: 200, nullable: true })
   enviadaA: string | null;
 
+  // Spec 12: último PDF generado. `pdfPath` es relativo a PDF_STORAGE_DIR;
+  // `pdfHash` es la huella del contenido que se renderizó (si cambia la
+  // cotización, el cliente, un producto o la plantilla, se regenera).
+  @Column({ name: 'pdf_path', type: 'varchar', length: 500, nullable: true })
+  pdfPath: string | null;
+
+  @Column({ name: 'pdf_hash', type: 'varchar', length: 64, nullable: true })
+  pdfHash: string | null;
+
+  @Column({ name: 'pdf_generated_at', type: 'timestamptz', nullable: true })
+  pdfGeneratedAt: Date | null;
+
   @OneToMany(() => CotizacionItem, (item) => item.cotizacion, {
     cascade: true,
   })

@@ -3,7 +3,9 @@ import type {
   EnviarCotizacionPayload,
   UpsertCotizacionPayload,
 } from './cotizaciones-types';
-import { apiRequest, withSearch } from './http';
+import { API_BASE_URL, CREDENTIALS } from './config';
+import { apiRequest, backendMessage, NETWORK_ERROR_MESSAGE, withSearch } from './http';
+import { ApiError } from './types';
 
 /** GET /cotizaciones?search= — últimas 50 (número o nombre del cliente). */
 export function listCotizaciones(search: string): Promise<CotizacionDto[]> {
@@ -46,4 +48,59 @@ export function enviarCotizacion(
     `/cotizaciones/${encodeURIComponent(id)}/enviar`,
     { method: 'POST', body: payload, errorLabel: 'enviar la cotización' },
   );
+}
+
+export interface ArchivoDescargado {
+  blob: Blob;
+  filename: string;
+}
+
+/**
+ * Nombre de archivo de un Content-Disposition (`filename="x.pdf"` o
+ * `filename*=UTF-8''x.pdf`); `fallback` si no viene o es inválido.
+ */
+export function filenameFromDisposition(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const extendido = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(header);
+  if (extendido) {
+    try {
+      return decodeURIComponent(extendido[1].trim().replace(/^"|"$/g, ''));
+    } catch {
+      // codificación inválida: se intenta con filename=
+    }
+  }
+  const simple = /filename\s*=\s*"?([^";]+)"?/i.exec(header);
+  return simple?.[1].trim() || fallback;
+}
+
+/**
+ * GET /cotizaciones/:id/pdf — el backend lo guarda en disco y lo reutiliza si
+ * la cotización no cambió (spec 12). Errores como ApiError (401 → login).
+ */
+export async function descargarCotizacionPdf(id: string): Promise<ArchivoDescargado> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/cotizaciones/${encodeURIComponent(id)}/pdf`, {
+      credentials: CREDENTIALS,
+    });
+  } catch {
+    throw new ApiError(NETWORK_ERROR_MESSAGE, null, false);
+  }
+  if (!response.ok) {
+    let parsed: unknown = null;
+    try {
+      parsed = await response.json();
+    } catch {
+      // sin JSON: mensaje genérico
+    }
+    throw new ApiError(
+      backendMessage(parsed, `Error ${response.status} al descargar el PDF.`),
+      response.status,
+      true,
+    );
+  }
+  return {
+    blob: await response.blob(),
+    filename: filenameFromDisposition(response.headers.get('Content-Disposition'), 'cotizacion.pdf'),
+  };
 }

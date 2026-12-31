@@ -94,6 +94,10 @@ export const envValidationSchema = Joi.object({
   QUOTES_EMAIL_REPLY_TO: Joi.string().allow('').optional(),
   QUOTES_EMAIL_BCC: Joi.string().allow('').optional(),
 
+  // --- Spec 12: carpeta donde se guardan los PDFs de cotizaciones (en el
+  // contenedor es un volumen nombrado; vacío = default de configuration.ts) ---
+  PDF_STORAGE_DIR: Joi.string().allow('').optional(),
+
   // --- Spec 13: URL pública de la app (enlaces de recuperación) ---
   APP_URL: Joi.string().uri().optional(),
 

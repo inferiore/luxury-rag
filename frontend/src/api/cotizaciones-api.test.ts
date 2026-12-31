@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchCall, installFetch, jsonResponse } from '../test/mocks';
+import { blobResponse, fetchCall, installFetch, jsonResponse } from '../test/mocks';
 import { createCliente, listClientes, searchClientes, updateCliente } from './clientes';
 import { API_BASE_URL } from './config';
 import {
+  descargarCotizacionPdf,
   enviarCotizacion,
+  filenameFromDisposition,
   getCotizacion,
   listCotizaciones,
   saveCotizacion,
 } from './cotizaciones';
 import type { UpsertCotizacionPayload } from './cotizaciones-types';
 import { getProducto, searchProductos } from './productos';
+import { ApiError } from './types';
 
 let fetchMock: ReturnType<typeof installFetch>;
 
@@ -135,6 +138,81 @@ describe('api/cotizaciones', () => {
       path: '/cotizaciones/q1/enviar',
       method: 'POST',
       body: { to: 'a@x.com' },
+    });
+  });
+});
+
+describe('filenameFromDisposition', () => {
+  it('lee filename entre comillas o sin ellas', () => {
+    expect(filenameFromDisposition('attachment; filename="Cotizacion-007.pdf"', 'x')).toBe(
+      'Cotizacion-007.pdf',
+    );
+    expect(filenameFromDisposition('attachment; filename=Itinerario-008.pdf', 'x')).toBe(
+      'Itinerario-008.pdf',
+    );
+  });
+
+  it("prefiere filename* (UTF-8'')", () => {
+    expect(
+      filenameFromDisposition(
+        "attachment; filename=\"a.pdf\"; filename*=UTF-8''Cotizaci%C3%B3n-1.pdf",
+        'x',
+      ),
+    ).toBe('Cotización-1.pdf');
+  });
+
+  it('usa el fallback si no hay cabecera, nombre o la codificación es inválida', () => {
+    expect(filenameFromDisposition(null, 'fallback.pdf')).toBe('fallback.pdf');
+    expect(filenameFromDisposition('attachment', 'fallback.pdf')).toBe('fallback.pdf');
+    expect(filenameFromDisposition("attachment; filename*=UTF-8''%E0%A4%A", 'f.pdf')).toBe(
+      'f.pdf',
+    );
+  });
+});
+
+describe('descargarCotizacionPdf', () => {
+  it('pide el PDF con la cookie de sesión y devuelve blob y nombre', async () => {
+    const blob = new Blob(['%PDF-1.3'], { type: 'application/pdf' });
+    fetchMock.mockResolvedValueOnce(
+      blobResponse(blob, { 'Content-Disposition': 'attachment; filename="Cotizacion-007.pdf"' }),
+    );
+    await expect(descargarCotizacionPdf('q 1')).resolves.toEqual({
+      blob,
+      filename: 'Cotizacion-007.pdf',
+    });
+    const { url, init } = fetchCall(fetchMock);
+    expect(url).toBe(`${API_BASE_URL}/cotizaciones/q%201/pdf`);
+    expect(init.credentials).toBe('include');
+  });
+
+  it('sin Content-Disposition usa un nombre por defecto', async () => {
+    fetchMock.mockResolvedValueOnce(blobResponse(new Blob(['x'])));
+    await expect(descargarCotizacionPdf('q1')).resolves.toMatchObject({
+      filename: 'cotizacion.pdf',
+    });
+  });
+
+  it('propaga el mensaje del backend como ApiError', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'Cotización q1 no existe' }, 404));
+    await expect(descargarCotizacionPdf('q1')).rejects.toMatchObject({
+      message: 'Cotización q1 no existe',
+      status: 404,
+      isBackendError: true,
+    });
+  });
+
+  it('error sin JSON usa un mensaje genérico (401 vuelve al login)', async () => {
+    fetchMock.mockResolvedValueOnce(blobResponse(new Blob([]), {}, 401));
+    const error = await descargarCotizacionPdf('q1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 401, message: 'Error 401 al descargar el PDF.' });
+  });
+
+  it('fallo de red', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(descargarCotizacionPdf('q1')).rejects.toMatchObject({
+      status: null,
+      isBackendError: false,
     });
   });
 });

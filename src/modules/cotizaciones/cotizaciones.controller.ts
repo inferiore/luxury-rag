@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { SearchQueryDto } from '../../common/dto/search-query.dto';
 import { CotizacionesService } from './cotizaciones.service';
@@ -27,6 +28,17 @@ export class CotizacionesController {
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string): Promise<Cotizacion> {
     return this.cotizacionesService.findById(id);
+  }
+
+  /** Descarga el PDF (spec 12): se guarda en disco y se reutiliza si no cambió. */
+  @Get(':id/pdf')
+  async pdf(@Param('id', ParseUUIDPipe) id: string): Promise<StreamableFile> {
+    const { filename, content } = await this.cotizacionesService.obtenerPdf(id);
+    return new StreamableFile(content, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${filename}"`,
+      length: content.length,
+    });
   }
 
   @Post()

@@ -173,7 +173,7 @@ export function buildCotizacionEmail(cotizacion: Cotizacion): CotizacionEmail {
         </td></tr>
         <tr><td style="padding:28px 32px 8px;">
           <p style="margin:0 0 12px;font-size:15px;">Hola ${escapeHtml(nombreCliente.split(' ')[0] || nombreCliente)},</p>
-          <p style="margin:0 0 20px;font-size:14px;line-height:1.5;">Gracias por confiar en Luxury Horizon. Esta es tu ${etiqueta.toLowerCase()} con el detalle de las experiencias seleccionadas.</p>
+          <p style="margin:0 0 20px;font-size:14px;line-height:1.5;">Gracias por confiar en Luxury Horizon. Esta es tu ${etiqueta.toLowerCase()} con el detalle de las experiencias seleccionadas. También la adjuntamos en PDF.</p>
           <table role="presentation" cellspacing="0" cellpadding="0">${datosCliente}</table>
         </td></tr>
         <tr><td style="padding:16px 32px 0;">
@@ -210,6 +210,7 @@ export function buildCotizacionEmail(cotizacion: Cotizacion): CotizacionEmail {
     `${etiqueta} N.º ${numero} — Luxury Horizon`,
     `Cliente: ${nombreCliente}`,
     `Fecha de emisión: ${formatFecha(cotizacion.fechaEmision)}`,
+    `Adjuntamos tu ${etiqueta.toLowerCase()} en PDF.`,
     '',
     ...items.map(
       (i) =>

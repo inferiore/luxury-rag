@@ -22,3 +22,6 @@
 
 # certificados SSL (Let's Encrypt, viven solo en el servidor)
 certbot/conf/
+
+# PDFs de cotizaciones generados en dev (spec 12)
+/storage/

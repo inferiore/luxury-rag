@@ -128,6 +128,36 @@ export function toUpsertPayload(draft: CotizacionDraft): UpsertCotizacionPayload
   };
 }
 
+/**
+ * Huella de lo que se guarda de un borrador (sin claves de UI). Sirve para
+ * saber si hay cambios sin guardar antes de descargar el PDF.
+ */
+export function firmaDraft(draft: CotizacionDraft): string {
+  return JSON.stringify({
+    clienteId: draft.cliente?.id ?? null,
+    tipo: draft.tipo,
+    fechaEmision: draft.fechaEmision,
+    descuento: draft.descuento,
+    observaciones: draft.observaciones.trim(),
+    lineas: draft.lineas.map((l) => [
+      l.productoId,
+      l.nombre.trim(),
+      l.descripcion.trim(),
+      l.fechaServicio,
+      l.cantidad,
+      l.precioUnitario,
+    ]),
+  });
+}
+
+/** true si el borrador nunca se guardó o difiere de la última versión guardada. */
+export function tieneCambiosSinGuardar(
+  draft: CotizacionDraft,
+  firmaGuardada: string | null,
+): boolean {
+  return !draft.id || firmaGuardada === null || firmaDraft(draft) !== firmaGuardada;
+}
+
 export function draftDesdeCotizacion(cotizacion: CotizacionDto): CotizacionDraft {
   return {
     id: cotizacion.id,

@@ -7,7 +7,8 @@ Herramienta interna para armar cotizaciones/itinerarios:
 1. Buscar un **cliente** por nombre o número de identificación (desplegable con búsqueda).
 2. Buscar **productos/tours** por nombre; al seleccionarlo se carga su información y precio.
 3. Editar por línea **cantidad, fecha y precio unitario**; los totales se recalculan.
-4. Guardar la cotización y **enviarla por email** (Resend).
+4. Guardar la cotización y **enviarla por email** (Resend) con el **PDF
+   adjunto**, o descargar ese PDF desde la app.
 
 ## Modelo de datos
 
@@ -63,7 +64,8 @@ La carga inicial sale de `src/database/seeds/catalogo.snapshot.ts` (copia de
 `cotizaciones`: `numero` (int único, consecutivo), `tipo` (`cotizacion` |
 `itinerario`), `estado` (`borrador` | `enviada`), `cliente_id` (FK), `moneda`,
 `fecha_emision`, `subtotal`, `descuento`, `total`, `observaciones`,
-`enviada_at`, `enviada_a`.
+`enviada_at`, `enviada_a`, `pdf_path`, `pdf_hash`, `pdf_generated_at`
+(referencia al último PDF, ver "PDF").
 
 `cotizacion_items`: `cotizacion_id` (FK cascade), `producto_id` (FK set null,
 opcional), `orden`, `nombre` (copia del nombre del producto), `descripcion`,
@@ -100,7 +102,8 @@ y la guarda en `localStorage` del navegador; nunca va en el bundle.
 | GET | `/cotizaciones/:id` | Detalle con cliente e items |
 | POST | `/cotizaciones` | Crear con items |
 | PUT | `/cotizaciones/:id` | Reemplazar cabecera e items |
-| POST | `/cotizaciones/:id/enviar` | `{ to?, cc? }` envía por email (default: email del cliente) |
+| GET | `/cotizaciones/:id/pdf` | Descarga el PDF (`application/pdf`, `Content-Disposition: attachment; filename="Cotizacion-007.pdf"`). Sesión, cualquier rol |
+| POST | `/cotizaciones/:id/enviar` | `{ to?, cc? }` envía por email con el PDF adjunto (default: email del cliente) |
 
 ### Teléfono con indicativo
 
@@ -136,9 +139,67 @@ vacías se omiten. Sin `RESEND_API_KEY` el endpoint responde
 503 y el resto del módulo funciona. Si el envío falla la cotización queda en
 `borrador`; si sale bien pasa a `enviada` con `enviada_at` / `enviada_a`.
 
-El HTML del email usa la paleta corporativa (midnight/golden). En modo
+El HTML del email usa la paleta corporativa (midnight/golden) y lleva el PDF
+como adjunto (`attachments: [{ filename, content: <base64> }]` en Resend). En modo
 `itinerario` cada línea incluye lugar de embarque y lista de "incluye" del
 producto.
+
+## PDF
+
+Generado en el backend con **pdfkit** (sin navegador: Puppeteer/Chromium no
+cabe en el contenedor de 512 MB de la e2-micro). `pdfkit` se fija en `^0.20`:
+0.21 depende de fontkit 3 (solo ESM), que Jest no carga y que Node 20 solo
+admite vía `require(esm)`.
+
+- Diseño: réplica de `website/cotizacion.html` (repo del sitio) — banda
+  `--midnight` con logo y datos de la agencia (NIT, RNT), tipo y número,
+  fecha de emisión; badge de vigencia 48 h (cotización) o fechas del viaje
+  (itinerario); grilla de datos del cliente; tabla Fecha / Tour / Cant. /
+  Valor unit. / Subtotal (itinerario: ordenada por fecha, con embarque e
+  "incluye"); subtotal, descuento y total destacado; observaciones; firmas
+  (cliente y agencia); pie con condiciones y "Página X de Y".
+- Paginación: una fila nunca se corta; si no cabe pasa a la página siguiente,
+  que repite una banda compacta y el encabezado de la tabla.
+- Assets en `src/modules/cotizaciones/pdf/assets/` (copiados a `dist` por
+  `nest-cli.json` → `assets`): Cormorant Garamond (600/700) y Jost
+  (400/500/600) estáticas, instanciadas de las variables de google/fonts y
+  reducidas a latino; licencia OFL junto a ellas; logo recortado 360×360.
+- Montos `formatMoney` (es-CO), fechas sin corrimiento de zona horaria.
+- Nombre: `Cotizacion-007.pdf` / `Itinerario-007.pdf`.
+
+### Almacenamiento en disco
+
+Por ahora (sin S3/Blob) los PDFs se guardan en `PDF_STORAGE_DIR`
+(opcional; default `storage/cotizaciones` bajo el cwd → en el contenedor
+`/app/storage/cotizaciones`, dentro del volumen nombrado `rag_pdfs` montado en
+`/app/storage`, que sobrevive a los deploys; en dev `rag/storage/`, en
+`.gitignore`). Ruta: `<cotizacionId>/<Cotizacion|Itinerario>-<numero>.pdf`.
+
+- La referencia vive en columnas de `cotizaciones` (`pdf_path` relativo a
+  `PDF_STORAGE_DIR`, `pdf_hash`, `pdf_generated_at`) y no en una tabla de
+  historial: solo interesa el PDF vigente, que se sobrescribe.
+- Vigencia por **huella de contenido** (`pdf_hash` = sha256 de todo lo que se
+  dibuja + `PDF_TEMPLATE_VERSION`), no por `updated_at`: detecta también
+  cambios del cliente o del embarque/"incluye" de un producto, y no
+  regenera por cambios que no afectan el PDF (p. ej. marcar como enviada).
+  Guardar la referencia conserva `updated_at`.
+- `GET /cotizaciones/:id/pdf` y `enviar` usan el mismo flujo: si `pdf_path` y
+  `pdf_hash` coinciden y el archivo existe se sirve desde disco; si no, se
+  genera, se escribe de forma atómica (temporal + rename), se actualiza la
+  referencia y, si cambió el nombre (tipo), se borra el archivo anterior.
+- Toda ruta se resuelve dentro de `PDF_STORAGE_DIR`; `..`, rutas absolutas o
+  bytes nulos se rechazan (sin path traversal).
+- `enviar`: si el PDF no se puede generar no se envía el email ni se marca
+  como enviada.
+
+### Frontend
+
+- Vista de la cotización: botón **Descargar PDF** cuando ya está guardada.
+  Si hay cambios sin guardar (comparando `firmaDraft` del borrador con la
+  firma de la última versión cargada/guardada en el store) guarda primero.
+- Lista "Cotizaciones guardadas": botón **PDF** por fila.
+- La descarga usa `fetch` con la cookie de sesión y un `<a download>`
+  temporal (`lib/descargas.ts`); el nombre sale de `Content-Disposition`.
 
 ## Pruebas
 

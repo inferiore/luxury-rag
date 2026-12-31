@@ -11,9 +11,11 @@ import {
   formatMoney,
   formatNumero,
   parseAmount,
+  tieneCambiosSinGuardar,
   toUpsertPayload,
   validarDraft,
 } from '../../lib/cotizacion';
+import { descargarYGuardarPdf } from '../../lib/descargas';
 import { useCotizacionStore } from '../../store/cotizacionStore';
 import { ClienteForm } from '../clientes/ClienteForm';
 import { CotizacionesRecientes } from './CotizacionesRecientes';
@@ -27,6 +29,7 @@ function errorMessage(error: unknown, fallback: string): string {
 export function CotizacionesView() {
   const queryClient = useQueryClient();
   const draft = useCotizacionStore((s) => s.draft);
+  const firmaGuardada = useCotizacionStore((s) => s.firmaGuardada);
   const store = useCotizacionStore.getState();
   const [creandoCliente, setCreandoCliente] = useState(false);
   // Lo que el usuario escribe como destinatario, ligado al cliente para el
@@ -72,7 +75,21 @@ export function CotizacionesView() {
     },
   });
 
-  const ocupado = guardar.isPending || enviar.isPending;
+  // Si hay cambios sin guardar se guardan primero: el PDF refleja lo que se ve.
+  const descargar = useMutation({
+    mutationFn: async () => {
+      let id = draft.id;
+      if (!id || tieneCambiosSinGuardar(draft, firmaGuardada)) {
+        const saved = await saveCotizacion(draft.id, toUpsertPayload(draft));
+        onSaved(saved);
+        id = saved.id;
+      }
+      return descargarYGuardarPdf(id);
+    },
+    onSuccess: (filename) => setAviso(`PDF ${filename} descargado.`),
+  });
+
+  const ocupado = guardar.isPending || enviar.isPending || descargar.isPending;
 
   function validarYCorrer(accion: () => void) {
     const encontrados = validarDraft(draft);
@@ -80,6 +97,7 @@ export function CotizacionesView() {
     setAviso(null);
     guardar.reset();
     enviar.reset();
+    descargar.reset();
     if (!encontrados.length) accion();
   }
 
@@ -260,11 +278,26 @@ export function CotizacionesView() {
       </section>
 
       <section className="panel">
-        <h2>3. Guardar y enviar</h2>
+        <h2>3. Guardar, descargar y enviar</h2>
         <div className="field-row">
           <button type="button" disabled={ocupado} onClick={() => validarYCorrer(() => guardar.mutate())}>
             {guardar.isPending ? 'Guardando…' : draft.id ? 'Guardar cambios' : 'Guardar'}
           </button>
+          {draft.id && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={ocupado}
+              onClick={() => validarYCorrer(() => descargar.mutate())}
+              title={
+                tieneCambiosSinGuardar(draft, firmaGuardada)
+                  ? 'Guarda los cambios y descarga el PDF'
+                  : 'Descarga el PDF guardado'
+              }
+            >
+              {descargar.isPending ? 'Generando PDF…' : 'Descargar PDF'}
+            </button>
+          )}
         </div>
         <div className="field-row enviar-row">
           <input
@@ -302,6 +335,11 @@ export function CotizacionesView() {
             {errorMessage(enviar.error, 'No se pudo enviar.')}
           </p>
         )}
+        {descargar.isError && (
+          <p className="status status-error" role="alert">
+            {errorMessage(descargar.error, 'No se pudo descargar el PDF.')}
+          </p>
+        )}
         {aviso && (
           <p className="status status-success" role="status">
             {aviso}
@@ -315,6 +353,7 @@ export function CotizacionesView() {
           setAviso(null);
           guardar.reset();
           enviar.reset();
+          descargar.reset();
         }}
       />
     </div>

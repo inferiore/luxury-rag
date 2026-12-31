@@ -4,6 +4,7 @@ import { CreateCotizacionesSchema1798676800000 } from './migrations/179867680000
 import { SeedProductosCatalogo1798676900000 } from './migrations/1798676900000-SeedProductosCatalogo';
 import { FixProductosSeedColumns1798677000000 } from './migrations/1798677000000-FixProductosSeedColumns';
 import { CreateUsuariosAuth1798677100000 } from './migrations/1798677100000-CreateUsuariosAuth';
+import { AddPdfToCotizaciones1798677200000 } from './migrations/1798677200000-AddPdfToCotizaciones';
 import { catalogToProductoRows } from './seeds/catalogo-to-productos';
 import { CATALOGO_SNAPSHOT } from './seeds/catalogo.snapshot';
 
@@ -34,6 +35,7 @@ function mockQueryRunner(driver: string) {
     },
     query: jest.fn().mockResolvedValue(undefined),
     addColumn: jest.fn(),
+    addColumns: jest.fn(),
     dropColumn: jest.fn(),
     createTable: jest.fn(),
     dropTable: jest.fn(),
@@ -230,6 +232,43 @@ describe('CreateUsuariosAuth1798677100000', () => {
       'password_reset_tokens',
       'sesiones',
       'usuarios',
+    ]);
+  });
+});
+
+describe('AddPdfToCotizaciones1798677200000', () => {
+  const columnsFor = async (driver: string) => {
+    const { runner, mock } = mockQueryRunner(driver);
+    await new AddPdfToCotizaciones1798677200000().up(runner);
+    const [table, columns] = mock.addColumns.mock.calls[0] as [
+      string,
+      TableColumn[],
+    ];
+    return { table, columns };
+  };
+
+  it('agrega pdf_path, pdf_hash y pdf_generated_at opcionales a cotizaciones', async () => {
+    const { table, columns } = await columnsFor('postgres');
+    expect(table).toBe('cotizaciones');
+    expect(columns.map((c) => [c.name, c.type, c.isNullable])).toEqual([
+      ['pdf_path', 'varchar', true],
+      ['pdf_hash', 'varchar', true],
+      ['pdf_generated_at', 'timestamptz', true],
+    ]);
+  });
+
+  it('usa timestamp portable fuera de Postgres', async () => {
+    const { columns } = await columnsFor('sqljs');
+    expect(columns[2].type).toBe('timestamp');
+  });
+
+  it('down quita las tres columnas', async () => {
+    const { runner, mock } = mockQueryRunner('postgres');
+    await new AddPdfToCotizaciones1798677200000().down(runner);
+    expect(mock.dropColumn.mock.calls.map(([, c]) => c as string)).toEqual([
+      'pdf_generated_at',
+      'pdf_hash',
+      'pdf_path',
     ]);
   });
 });
