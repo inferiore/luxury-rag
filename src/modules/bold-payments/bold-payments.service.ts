@@ -9,7 +9,37 @@ export interface CreatePaymentLinkParams {
 export interface PaymentLinkResult {
   url: string;
   paymentLink: string;
+  /** Vencimiento que se le pidió a Bold (BOLD_LINK_EXPIRATION_HOURS). */
+  expiresAt: Date;
 }
+
+/** Montos permitidos por enlace (BOLD_MIN_AMOUNT_COP / BOLD_MAX_AMOUNT_COP). */
+export interface BoldAmountLimits {
+  min: number;
+  max: number;
+}
+
+/**
+ * Estado de un enlace según `GET /online/link/v1/{payment_link}`. Bold
+ * documenta `ACTIVE`, `PROCESSING`, `PAID` y `EXPIRED`; se deja como string
+ * para no romper si agrega otros (ver `mapBoldLinkStatus` en el módulo pagos).
+ */
+export interface PaymentLinkStatus {
+  status: string;
+  transactionId: string | null;
+  paymentMethod: string | null;
+  total: number | null;
+}
+
+interface BoldLinkDetail {
+  status?: string;
+  transaction_id?: string | null;
+  payment_method?: string | null;
+  total?: number | null;
+}
+
+/** Ids de enlace de Bold: `LNK_...` (se valida antes de ponerlo en la URL). */
+const PAYMENT_LINK_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
 interface BoldCreateLinkResponse {
   payload: { payment_link: string; url: string };
@@ -104,14 +134,78 @@ export class BoldPaymentsService {
       throw new Error(`Bold devolvió errores: ${JSON.stringify(data.errors)}`);
     }
 
-    return { url: data.payload.url, paymentLink: data.payload.payment_link };
+    return {
+      url: data.payload.url,
+      paymentLink: data.payload.payment_link,
+      expiresAt: new Date(Date.now() + expirationHours * 60 * 60 * 1000),
+    };
+  }
+
+  /**
+   * Consulta el estado de un enlace (`GET /online/link/v1/{payment_link}`).
+   * La documentación muestra la respuesta sin el envoltorio
+   * `{ payload, errors }` que usa la creación; se aceptan ambas formas.
+   */
+  async getPaymentLinkStatus(paymentLink: string): Promise<PaymentLinkStatus> {
+    if (!PAYMENT_LINK_ID.test(paymentLink)) {
+      throw new Error(`Identificador de enlace Bold inválido: ${paymentLink}`);
+    }
+    const apiKey = this.configService.get<string>('boldPayments.apiKey');
+    const baseUrl = this.configService.get<string>('boldPayments.baseUrl');
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), BOLD_TIMEOUT_MS);
+    let response: Response;
+    try {
+      response = await fetch(`${baseUrl}/online/link/v1/${paymentLink}`, {
+        method: 'GET',
+        headers: { Authorization: `x-api-key ${apiKey}` },
+        signal: controller.signal,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`No se pudo conectar con Bold (${baseUrl}): ${message}`);
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    if (!response.ok) {
+      const body = await response.text();
+      throw new Error(
+        `Bold /online/link/v1/${paymentLink} respondió ${response.status}: ${body}`,
+      );
+    }
+
+    const raw = (await response.json()) as
+      | (BoldLinkDetail & { payload?: BoldLinkDetail; errors?: unknown[] })
+      | null;
+    if (raw?.errors?.length) {
+      throw new Error(`Bold devolvió errores: ${JSON.stringify(raw.errors)}`);
+    }
+    const detail: BoldLinkDetail = raw?.payload ?? raw ?? {};
+    if (typeof detail.status !== 'string' || !detail.status) {
+      throw new Error('Bold no devolvió el estado del enlace');
+    }
+    return {
+      status: detail.status.toUpperCase(),
+      transactionId: detail.transaction_id ?? null,
+      paymentMethod: detail.payment_method ?? null,
+      total: typeof detail.total === 'number' ? detail.total : null,
+    };
+  }
+
+  /** Montos mínimo y máximo por enlace. */
+  amountLimits(): BoldAmountLimits {
+    return {
+      min: this.configService.get<number>('boldPayments.minAmountCop') ?? 1_000,
+      max:
+        this.configService.get<number>('boldPayments.maxAmountCop') ??
+        30_000_000,
+    };
   }
 
   private validateGuardrails(params: CreatePaymentLinkParams): void {
-    const min =
-      this.configService.get<number>('boldPayments.minAmountCop') ?? 1_000;
-    const max =
-      this.configService.get<number>('boldPayments.maxAmountCop') ?? 5_000_000;
+    const { min, max } = this.amountLimits();
 
     if (
       !Number.isInteger(params.amountCop) ||

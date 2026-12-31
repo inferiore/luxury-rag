@@ -1,6 +1,4 @@
 import { createHash } from 'crypto';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import PDFDocument from 'pdfkit';
 import {
   formatFecha,
@@ -10,6 +8,21 @@ import {
 } from '../cotizacion-email.template';
 import type { CotizacionItem } from '../entities/cotizacion-item.entity';
 import type { Cotizacion } from '../entities/cotizacion.entity';
+import {
+  AGENCIA,
+  CW,
+  drawEncabezado,
+  formatFechaLarga,
+  loadPdfAssets,
+  M,
+  PAGE_H,
+  PAGE_W,
+  PDF_ASSETS_DIR,
+  PDF_COLORS,
+  registerPdfFonts,
+  type FontName,
+  type Segment,
+} from './pdf-common';
 
 /**
  * PDF de cotizaciones e itinerarios (spec 12) con pdfkit: sin navegador, para
@@ -23,74 +36,11 @@ import type { Cotizacion } from '../entities/cotizacion.entity';
  */
 export const PDF_TEMPLATE_VERSION = 1;
 
-export const AGENCIA = {
-  nombre: 'LUXURY HORIZON',
-  lema: 'Agencia de Viajes & Tours de Lujo · Cartagena, Colombia',
-  nit: '12.490.717.511',
-  rnt: '277252',
-  email: 'luxurycolombia@gmail.com',
-  telefono: '+57 312 6322306',
-};
+export { AGENCIA, formatFechaLarga, loadPdfAssets, PDF_ASSETS_DIR };
 
-const C = {
-  midnight: '#0A1A32',
-  golden: '#B79A49',
-  goldenLight: '#d4b86a',
-  goldenDark: '#8a6d0b',
-  badgeBg: '#fff8e6',
-  headerMuted: '#aaaabb',
-  text: '#1a1a1a',
-  body: '#333333',
-  muted: '#6b7280',
-  label: '#999999',
-  soft: '#f9f8f5',
-  border: '#e8e2d4',
-  rowBorder: '#ede8dc',
-  white: '#ffffff',
-};
-
-// A4 en puntos.
-const PAGE_W = 595.28;
-const PAGE_H = 841.89;
-const M = 40;
-const CW = PAGE_W - M * 2;
+const C = PDF_COLORS;
 /** Límite inferior del contenido: debajo va el pie de página. */
 const CONTENT_BOTTOM = PAGE_H - 72;
-
-const FONT_FILES = {
-  titulo: 'CormorantGaramond-Bold.ttf',
-  tituloSemi: 'CormorantGaramond-SemiBold.ttf',
-  texto: 'Jost-Regular.ttf',
-  medio: 'Jost-Medium.ttf',
-  negrita: 'Jost-SemiBold.ttf',
-} as const;
-type FontName = keyof typeof FONT_FILES;
-
-export const PDF_ASSETS_DIR = join(__dirname, 'assets');
-
-interface PdfAssets {
-  fonts: Record<FontName, Buffer>;
-  logo: Buffer;
-}
-
-let assetsCache: PdfAssets | null = null;
-
-/** Fuentes (OFL, subconjunto latino) y logo: se leen del disco una sola vez. */
-export function loadPdfAssets(): PdfAssets {
-  if (!assetsCache) {
-    const fonts = {} as Record<FontName, Buffer>;
-    for (const [name, file] of Object.entries(FONT_FILES)) {
-      fonts[name as FontName] = readFileSync(
-        join(PDF_ASSETS_DIR, 'fonts', file),
-      );
-    }
-    assetsCache = {
-      fonts,
-      logo: readFileSync(join(PDF_ASSETS_DIR, 'logo.jpg')),
-    };
-  }
-  return assetsCache;
-}
 
 export function etiquetaTipo(cotizacion: Pick<Cotizacion, 'tipo'>): string {
   return cotizacion.tipo === 'itinerario' ? 'Itinerario' : 'Cotización';
@@ -102,19 +52,6 @@ export function cotizacionPdfFilename(
 ): string {
   const base = cotizacion.tipo === 'itinerario' ? 'Itinerario' : 'Cotizacion';
   return `${base}-${formatNumero(cotizacion.numero)}.pdf`;
-}
-
-/** Fecha larga para el encabezado: '2026-12-31' → '31 de diciembre de 2026'. */
-export function formatFechaLarga(isoDate: string | null | undefined): string {
-  if (!isoDate) return '';
-  const [y, m, d] = isoDate.split('-').map(Number);
-  if (!y || !m || !d) return isoDate;
-  return new Intl.DateTimeFormat('es-CO', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
 /** Rango de fechas de servicio de las líneas ('10 de ene. – 13 de ene. de 2027'), o null. */
@@ -223,8 +160,6 @@ export function renderCotizacionPdf(
   });
 }
 
-type Segment = [text: string, font: FontName, color: string];
-
 const COLS = [
   { key: 'fecha', label: 'Fecha', width: 86, align: 'left' },
   { key: 'servicio', label: 'Tour / Servicio', width: 0, align: 'left' },
@@ -248,10 +183,7 @@ class CotizacionPdfLayout {
     private readonly doc: PDFKit.PDFDocument,
     private readonly cotizacion: Cotizacion,
   ) {
-    const { fonts } = loadPdfAssets();
-    for (const name of Object.keys(fonts) as FontName[]) {
-      doc.registerFont(name, fonts[name]);
-    }
+    registerPdfFonts(doc);
     this.esItinerario = cotizacion.tipo === 'itinerario';
     this.etiqueta = etiquetaTipo(cotizacion);
     this.numero = formatNumero(cotizacion.numero);
@@ -342,58 +274,11 @@ class CotizacionPdfLayout {
   // ----------------------------------------------------------------- header
 
   private drawHeader(): void {
-    const { doc } = this;
-    const bandH = 118;
-    doc.rect(0, 0, PAGE_W, bandH).fill(C.midnight);
-    doc.rect(0, bandH, PAGE_W, 3).fill(C.golden);
-
-    const logoSize = 76;
-    const logoY = (bandH - logoSize) / 2;
-    doc.save();
-    doc.roundedRect(M, logoY, logoSize, logoSize, 6).clip();
-    doc.image(loadPdfAssets().logo, M, logoY, {
-      width: logoSize,
-      height: logoSize,
+    this.y = drawEncabezado(this.doc, {
+      titulo: this.etiqueta.toUpperCase(),
+      numero: this.numero,
+      fecha: this.cotizacion.fechaEmision,
     });
-    doc.restore();
-
-    const bx = M + logoSize + 16;
-    this.font('titulo', 21, C.golden);
-    this.line(AGENCIA.nombre, bx, 30, { characterSpacing: 2.6 });
-    this.font('texto', 7.6, C.headerMuted);
-    this.line(AGENCIA.lema, bx, 60);
-    this.segments(
-      [
-        ['NIT: ', 'texto', C.headerMuted],
-        [AGENCIA.nit, 'negrita', C.golden],
-        ['   ·   RNT: ', 'texto', C.headerMuted],
-        [AGENCIA.rnt, 'negrita', C.golden],
-      ],
-      bx,
-      72,
-      7.6,
-    );
-    this.font('texto', 7.6, C.headerMuted);
-    this.line(`${AGENCIA.email}   ·   ${AGENCIA.telefono}`, bx, 84);
-
-    const rx = PAGE_W - M - 170;
-    this.font('titulo', 19, C.white);
-    this.line(this.etiqueta.toUpperCase(), rx, 32, {
-      width: 170,
-      align: 'right',
-      characterSpacing: 2,
-    });
-    this.font('negrita', 9.5, C.golden);
-    this.line(`N° ${this.numero}`, rx, 60, { width: 170, align: 'right' });
-    this.font('texto', 7.8, C.headerMuted);
-    this.line(
-      `Fecha: ${formatFechaLarga(this.cotizacion.fechaEmision)}`,
-      rx,
-      76,
-      { width: 170, align: 'right' },
-    );
-
-    this.y = bandH + 3 + 18;
   }
 
   /** Banda reducida para las páginas siguientes. */

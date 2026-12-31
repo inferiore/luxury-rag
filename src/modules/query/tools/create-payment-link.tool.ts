@@ -42,7 +42,7 @@ export const CREATE_PAYMENT_LINK_TOOL: ToolDefinition = {
         amount_total_cop: {
           type: 'integer',
           minimum: 1000,
-          maximum: 5000000,
+          maximum: 30000000,
           description:
             'Monto total a cobrar en COP indicado por el usuario, sin puntos ni símbolos.',
         },

@@ -83,7 +83,7 @@ export const envValidationSchema = Joi.object({
   // funcionando en modo solo-RAG, igual que Langfuse) ---
   BOLD_API_KEY: Joi.string().allow('').optional(),
   BOLD_BASE_URL: Joi.string().default('https://integrations.api.bold.co'),
-  BOLD_MAX_AMOUNT_COP: Joi.number().default(5_000_000),
+  BOLD_MAX_AMOUNT_COP: Joi.number().default(30_000_000),
   BOLD_MIN_AMOUNT_COP: Joi.number().default(1_000),
   BOLD_LINK_EXPIRATION_HOURS: Joi.number().default(24),
 

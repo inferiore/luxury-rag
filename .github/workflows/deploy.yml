@@ -64,16 +64,18 @@ jobs:
           QUOTES_EMAIL_BCC: ${{ secrets.QUOTES_EMAIL_BCC }}
           # Opcional: sin este secret docker-compose usa /app/storage/cotizaciones.
           PDF_STORAGE_DIR: ${{ secrets.PDF_STORAGE_DIR }}
+          # Spec 14: tope por enlace de pago de Bold (COP).
+          BOLD_MAX_AMOUNT_COP: ${{ secrets.BOLD_MAX_AMOUNT_COP }}
         with:
           host: ${{ secrets.RAG_SSH_HOST }}
           username: ${{ secrets.RAG_SSH_USER }}
           key: ${{ secrets.RAG_DEPLOY_SSH_KEY }}
-          envs: POSTGRES_HOST,POSTGRES_PORT,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,RESEND_API_KEY,QUOTES_EMAIL_FROM,QUOTES_EMAIL_REPLY_TO,QUOTES_EMAIL_BCC,PDF_STORAGE_DIR
+          envs: POSTGRES_HOST,POSTGRES_PORT,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,RESEND_API_KEY,QUOTES_EMAIL_FROM,QUOTES_EMAIL_REPLY_TO,QUOTES_EMAIL_BCC,PDF_STORAGE_DIR,BOLD_MAX_AMOUNT_COP
           script: |
             cd ${{ secrets.RAG_DEPLOY_PATH }} && git pull
             # Escribe en .env cada secret definido (reemplaza la línea si existe).
             touch .env && chmod 600 .env
-            for k in POSTGRES_HOST POSTGRES_PORT POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB RESEND_API_KEY QUOTES_EMAIL_FROM QUOTES_EMAIL_REPLY_TO QUOTES_EMAIL_BCC PDF_STORAGE_DIR; do
+            for k in POSTGRES_HOST POSTGRES_PORT POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB RESEND_API_KEY QUOTES_EMAIL_FROM QUOTES_EMAIL_REPLY_TO QUOTES_EMAIL_BCC PDF_STORAGE_DIR BOLD_MAX_AMOUNT_COP; do
               v=$(printenv "$k" || true)
               [ -z "$v" ] && continue
               # docker compose interpola $ dentro de .env: se escapa como $$

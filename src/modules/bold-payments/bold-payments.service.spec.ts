@@ -70,7 +70,11 @@ describe('BoldPaymentsService', () => {
     expect(result).toEqual({
       url: 'https://checkout.bold.co/LNK_H7S4xxx',
       paymentLink: 'LNK_H7S4xxx',
+      expiresAt: expect.any(Date) as Date,
     });
+    expect(result.expiresAt.getTime() - Date.now()).toBeGreaterThan(
+      23 * 3600 * 1000,
+    );
 
     const [url, requestInit] = fetchMock.mock.calls[0];
     expect(url).toBe('https://integrations.api.bold.co/online/link/v1');
@@ -163,7 +167,7 @@ describe('BoldPaymentsService', () => {
 
     const result = await service.createPaymentLink({ amountCop: 10000 });
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       url: 'https://checkout.bold.co/LNK_1',
       paymentLink: 'LNK_1',
     });
@@ -173,5 +177,116 @@ describe('BoldPaymentsService', () => {
       unknown
     >;
     expect(body).not.toHaveProperty('description');
+  });
+
+  it('acepta un monto de 30.000.000 con el tope configurado', async () => {
+    const svc = await buildService({ 'boldPayments.maxAmountCop': 30_000_000 });
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          payload: {
+            payment_link: 'LNK_9',
+            url: 'https://checkout.bold.co/LNK_9',
+          },
+          errors: [],
+        }),
+    });
+    await expect(
+      svc.createPaymentLink({ amountCop: 30_000_000 }),
+    ).resolves.toMatchObject({ paymentLink: 'LNK_9' });
+  });
+
+  describe('amountLimits()', () => {
+    it('devuelve min y max configurados', () => {
+      expect(service.amountLimits()).toEqual({ min: 1_000, max: 5_000_000 });
+    });
+
+    it('por defecto el tope es 30.000.000', async () => {
+      const svc = await buildService({
+        'boldPayments.maxAmountCop': undefined,
+        'boldPayments.minAmountCop': undefined,
+      });
+      expect(svc.amountLimits()).toEqual({ min: 1_000, max: 30_000_000 });
+    });
+  });
+
+  describe('getPaymentLinkStatus()', () => {
+    const okJson = (body: unknown) =>
+      jest
+        .fn()
+        .mockResolvedValue({ ok: true, json: () => Promise.resolve(body) });
+
+    it('consulta GET /online/link/v1/{id} con x-api-key y lee la respuesta sin envoltorio', async () => {
+      const fetchMock = okJson({
+        id: 'LNK_1',
+        status: 'PAID',
+        transaction_id: 'TX_9',
+        payment_method: 'PSE',
+        total: 180000,
+      });
+      global.fetch = fetchMock;
+
+      await expect(service.getPaymentLinkStatus('LNK_1')).resolves.toEqual({
+        status: 'PAID',
+        transactionId: 'TX_9',
+        paymentMethod: 'PSE',
+        total: 180000,
+      });
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('https://integrations.api.bold.co/online/link/v1/LNK_1');
+      expect(init.method).toBe('GET');
+      expect(init.headers).toEqual({
+        Authorization: 'x-api-key bold-test-key',
+      });
+    });
+
+    it('acepta la respuesta envuelta en payload y normaliza el estado a mayúsculas', async () => {
+      global.fetch = okJson({ payload: { status: 'active' }, errors: [] });
+      await expect(service.getPaymentLinkStatus('LNK_2')).resolves.toEqual({
+        status: 'ACTIVE',
+        transactionId: null,
+        paymentMethod: null,
+        total: null,
+      });
+    });
+
+    it('rechaza ids con caracteres no válidos sin llamar a fetch', async () => {
+      const fetchMock = jest.fn();
+      global.fetch = fetchMock;
+      await expect(service.getPaymentLinkStatus('../x')).rejects.toThrow(
+        /inválido/,
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('lanza si Bold responde HTTP no-ok', async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 404,
+        text: () => Promise.resolve('not found'),
+      });
+      await expect(service.getPaymentLinkStatus('LNK_3')).rejects.toThrow(
+        /respondió 404/,
+      );
+    });
+
+    it('lanza si falla la conexión', async () => {
+      global.fetch = jest.fn().mockRejectedValue(new Error('ETIMEDOUT'));
+      await expect(service.getPaymentLinkStatus('LNK_3')).rejects.toThrow(
+        /No se pudo conectar con Bold/,
+      );
+    });
+
+    it('lanza si Bold devuelve errores o no trae estado', async () => {
+      global.fetch = okJson({ payload: {}, errors: [{ code: 'x' }] });
+      await expect(service.getPaymentLinkStatus('LNK_4')).rejects.toThrow(
+        /Bold devolvió errores/,
+      );
+      global.fetch = okJson({ id: 'LNK_4' });
+      await expect(service.getPaymentLinkStatus('LNK_4')).rejects.toThrow(
+        /no devolvió el estado/,
+      );
+    });
   });
 });
