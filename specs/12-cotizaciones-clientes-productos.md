@@ -96,8 +96,10 @@ y la guarda en `localStorage` del navegador; nunca va en el bundle.
 | POST | `/clientes` | Crear |
 | PATCH | `/clientes/:id` | Actualizar |
 | GET | `/productos?search=&destino=` | Hasta 20 productos activos |
+| GET | `/productos/admin/listado` · `/productos/destinos` | Administrador de tours (spec 15) |
 | GET | `/productos/:id` | Detalle con metadata |
-| PATCH | `/productos/:id` | Completar neto, costo muelle, precio dólar, etc. |
+| POST | `/productos` | Crear tour (admin, spec 15) |
+| PATCH | `/productos/:id` | Editar todos los campos y la metadata (admin, spec 15) |
 | GET | `/cotizaciones?search=` | Últimas 50 (por cliente o número) |
 | GET | `/cotizaciones/:id` | Detalle con cliente e items |
 | POST | `/cotizaciones` | Crear con items |

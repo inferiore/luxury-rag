@@ -39,15 +39,48 @@ export interface PriceOption {
   label_en: string;
 }
 
+export interface ListaBilingue {
+  es: string[];
+  en: string[];
+}
+
 export interface ProductoMetadata {
   catalog_id?: string;
   price_unit?: string;
-  highlights?: { es: string[]; en: string[] };
-  includes?: { es: string[]; en: string[] };
-  not_includes?: { es: string[]; en: string[] };
+  description_en?: string | null;
+  embarkation_en?: string | null;
+  highlights?: ListaBilingue;
+  includes?: ListaBilingue;
+  not_includes?: ListaBilingue;
   images?: string[];
   price_options?: PriceOption[];
   upsell?: { es: string; en: string };
+}
+
+/** Metadata editable desde el administrador de tours (spec 15). */
+export type ProductoMetadataPayload = Omit<ProductoMetadata, 'catalog_id'>;
+
+/** PATCH /productos/:id — todos opcionales. */
+export interface UpdateProductoPayload {
+  nombre?: string;
+  destino?: string;
+  neto?: number | null;
+  costoMuelle?: number | null;
+  precioPublico?: number;
+  precioDolar?: number | null;
+  moneda?: string;
+  descripcion?: string | null;
+  lugarEmbarque?: string | null;
+  activo?: boolean;
+  metadata?: ProductoMetadataPayload;
+}
+
+/** POST /productos — slug opcional (se genera del nombre). */
+export interface CreateProductoPayload extends UpdateProductoPayload {
+  slug?: string;
+  nombre: string;
+  destino: string;
+  precioPublico: number;
 }
 
 export interface ProductoDto {

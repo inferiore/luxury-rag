@@ -1,4 +1,6 @@
 import { Reflector } from '@nestjs/core';
+import { ALLOW_API_KEY } from '../auth/decorators/allow-api-key.decorator';
+import { IS_PUBLIC_KEY } from '../auth/decorators/public.decorator';
 import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { ProductosController } from './productos.controller';
 import { ProductosService } from './productos.service';
@@ -6,7 +8,10 @@ import { ProductosService } from './productos.service';
 describe('ProductosController', () => {
   let controller: ProductosController;
   let service: jest.Mocked<
-    Pick<ProductosService, 'search' | 'findById' | 'update'>
+    Pick<
+      ProductosService,
+      'search' | 'findById' | 'update' | 'list' | 'destinos' | 'create'
+    >
   >;
 
   beforeEach(() => {
@@ -14,6 +19,9 @@ describe('ProductosController', () => {
       search: jest.fn().mockResolvedValue([]),
       findById: jest.fn().mockResolvedValue({ id: 'p1' }),
       update: jest.fn().mockResolvedValue({ id: 'p1' }),
+      list: jest.fn().mockResolvedValue({ items: [], total: 0 }),
+      destinos: jest.fn().mockResolvedValue(['Cartagena']),
+      create: jest.fn().mockResolvedValue({ id: 'p2' }),
     };
     controller = new ProductosController(
       service as unknown as ProductosService,
@@ -29,6 +37,53 @@ describe('ProductosController', () => {
     expect(
       reflector.get(ROLES_KEY, ProductosController.prototype.search),
     ).toBeUndefined();
+  });
+
+  it('crear solo admin; listado, destinos y detalle para cualquier rol', () => {
+    const reflector = new Reflector();
+    const proto = ProductosController.prototype;
+    expect(reflector.get(ROLES_KEY, proto.create)).toEqual(['admin']);
+    expect(reflector.get(ROLES_KEY, proto.list)).toBeUndefined();
+    expect(reflector.get(ROLES_KEY, proto.destinos)).toBeUndefined();
+    expect(reflector.get(ROLES_KEY, proto.findOne)).toBeUndefined();
+  });
+
+  it('ninguna ruta es pública ni acepta API key', () => {
+    const reflector = new Reflector();
+    for (const name of [
+      'search',
+      'list',
+      'destinos',
+      'findOne',
+      'create',
+      'update',
+    ] as const) {
+      const handler = ProductosController.prototype[name];
+      expect(reflector.get(IS_PUBLIC_KEY, handler)).toBeUndefined();
+      expect(reflector.get(ALLOW_API_KEY, handler)).toBeUndefined();
+    }
+  });
+
+  it('las rutas fijas se declaran antes de :id', () => {
+    const names = Object.getOwnPropertyNames(ProductosController.prototype);
+    expect(names.indexOf('list')).toBeLessThan(names.indexOf('findOne'));
+    expect(names.indexOf('destinos')).toBeLessThan(names.indexOf('findOne'));
+  });
+
+  it('list pasa los filtros al servicio', async () => {
+    const query = { search: 'pao', activo: false, page: 2, limit: 10 };
+    await controller.list(query);
+    expect(service.list).toHaveBeenCalledWith(query);
+  });
+
+  it('destinos delega', async () => {
+    await expect(controller.destinos()).resolves.toEqual(['Cartagena']);
+  });
+
+  it('create delega', async () => {
+    const dto = { nombre: 'Nuevo', destino: 'Cartagena', precioPublico: 1 };
+    await expect(controller.create(dto)).resolves.toEqual({ id: 'p2' });
+    expect(service.create).toHaveBeenCalledWith(dto);
   });
 
   it('search pasa término y destino', async () => {

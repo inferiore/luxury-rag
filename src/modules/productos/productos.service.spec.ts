@@ -1,12 +1,23 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { CreateProductoDto } from './dto/producto.dto';
 import { Producto } from './entities/producto.entity';
 import { ProductosRepository } from './productos.repository';
-import { ProductosService } from './productos.service';
+import { mergeMetadata, ProductosService } from './productos.service';
 
 describe('ProductosService', () => {
   let service: ProductosService;
   let repository: jest.Mocked<
-    Pick<ProductosRepository, 'search' | 'findById' | 'findByIds' | 'save'>
+    Pick<
+      ProductosRepository,
+      | 'search'
+      | 'findById'
+      | 'findByIds'
+      | 'save'
+      | 'findPaginated'
+      | 'findDestinos'
+      | 'findSlugsStartingWith'
+      | 'create'
+    >
   >;
   const producto = (id: string) =>
     ({ id, nombre: `P ${id}`, precioPublico: 100 }) as Producto;
@@ -17,6 +28,12 @@ describe('ProductosService', () => {
       findById: jest.fn(),
       findByIds: jest.fn(),
       save: jest.fn((p) => Promise.resolve(p)),
+      findPaginated: jest.fn().mockResolvedValue({ items: [], total: 0 }),
+      findDestinos: jest.fn().mockResolvedValue([]),
+      findSlugsStartingWith: jest.fn().mockResolvedValue([]),
+      create: jest.fn((p) =>
+        Promise.resolve({ id: 'nuevo', ...p } as Producto),
+      ),
     };
     service = new ProductosService(
       repository as unknown as ProductosRepository,
@@ -59,5 +76,184 @@ describe('ProductosService', () => {
     });
     expect(updated).toMatchObject({ neto: 300000, costoMuelle: 40000 });
     expect(repository.save).toHaveBeenCalled();
+  });
+
+  it('update fusiona la metadata sin perder claves desconocidas', async () => {
+    repository.findById.mockResolvedValue({
+      ...producto('a'),
+      metadata: {
+        catalog_id: 'cartagena',
+        images: ['https://x/1.jpg'],
+        highlights: { es: ['a'], en: ['a'] },
+      },
+    });
+    const updated = await service.update('a', {
+      nombre: 'Nuevo',
+      metadata: { images: ['https://x/2.jpg'] },
+    });
+    expect(updated.nombre).toBe('Nuevo');
+    expect(updated.metadata).toEqual({
+      catalog_id: 'cartagena',
+      images: ['https://x/2.jpg'],
+      highlights: { es: ['a'], en: ['a'] },
+    });
+  });
+
+  it('update sin metadata no la toca y lanza 404 si no existe', async () => {
+    const original = { ...producto('a'), metadata: { catalog_id: 'c' } };
+    repository.findById.mockResolvedValueOnce(original);
+    const updated = await service.update('a', { activo: false });
+    expect(updated).toMatchObject({
+      activo: false,
+      metadata: { catalog_id: 'c' },
+    });
+    repository.findById.mockResolvedValueOnce(null);
+    await expect(service.update('x', {})).rejects.toThrow(NotFoundException);
+  });
+
+  it('list arma la respuesta paginada', async () => {
+    repository.findPaginated.mockResolvedValue({
+      items: [producto('a')],
+      total: 41,
+    });
+    const filters = { activo: true, page: 2, limit: 20 };
+    await expect(service.list(filters)).resolves.toEqual({
+      items: [producto('a')],
+      total: 41,
+      page: 2,
+      limit: 20,
+      totalPages: 3,
+    });
+    expect(repository.findPaginated).toHaveBeenCalledWith(filters);
+    repository.findPaginated.mockResolvedValue({ items: [], total: 0 });
+    await expect(service.list(filters)).resolves.toMatchObject({
+      totalPages: 1,
+    });
+  });
+
+  it('destinos delega en el repositorio', async () => {
+    repository.findDestinos.mockResolvedValue(['Cartagena']);
+    await expect(service.destinos()).resolves.toEqual(['Cartagena']);
+  });
+
+  describe('create', () => {
+    const dto = (extra: Partial<CreateProductoDto> = {}) => ({
+      nombre: 'Tour Bahía Ñapí',
+      destino: 'Cartagena',
+      precioPublico: 250000,
+      ...extra,
+    });
+
+    it('genera el slug del nombre y aplica defaults', async () => {
+      const creado = await service.create(dto());
+      expect(repository.findSlugsStartingWith).toHaveBeenCalledWith(
+        'tour-bahia-napi',
+      );
+      expect(repository.create).toHaveBeenCalledWith({
+        nombre: 'Tour Bahía Ñapí',
+        destino: 'Cartagena',
+        precioPublico: 250000,
+        slug: 'tour-bahia-napi',
+        neto: null,
+        costoMuelle: null,
+        precioDolar: null,
+        moneda: 'COP',
+        descripcion: null,
+        lugarEmbarque: null,
+        activo: true,
+        metadata: null,
+      });
+      expect(creado.id).toBe('nuevo');
+    });
+
+    it('agrega sufijo si el slug generado ya existe', async () => {
+      repository.findSlugsStartingWith.mockResolvedValue([
+        'tour-bahia-napi',
+        'tour-bahia-napi-2',
+      ]);
+      await service.create(dto());
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ slug: 'tour-bahia-napi-3' }),
+      );
+    });
+
+    it('usa "tour" si el nombre no deja caracteres válidos', async () => {
+      await service.create(dto({ nombre: '¡¡!!' }));
+      expect(repository.findSlugsStartingWith).toHaveBeenCalledWith('tour');
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ slug: 'tour' }),
+      );
+    });
+
+    it('respeta el slug explícito y responde 409 si está ocupado', async () => {
+      await service.create(dto({ slug: 'mi-tour', activo: false }));
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ slug: 'mi-tour', activo: false }),
+      );
+      repository.findSlugsStartingWith.mockResolvedValue(['mi-tour-vip']);
+      await expect(
+        service.create(dto({ slug: 'mi-tour' })),
+      ).resolves.toBeDefined();
+      repository.findSlugsStartingWith.mockResolvedValue(['mi-tour']);
+      await expect(service.create(dto({ slug: 'mi-tour' }))).rejects.toThrow(
+        ConflictException,
+      );
+    });
+
+    it('guarda la metadata enviada sin claves undefined', async () => {
+      await service.create(
+        dto({
+          metadata: {
+            images: ['https://x/1.jpg'],
+            upsell: undefined,
+          },
+        }),
+      );
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: { images: ['https://x/1.jpg'] } }),
+      );
+    });
+
+    it('convierte un choque de clave única en 409 y propaga otros errores', async () => {
+      repository.create.mockRejectedValueOnce({
+        driverError: { code: '23505' },
+      });
+      await expect(service.create(dto())).rejects.toThrow(ConflictException);
+      repository.create.mockRejectedValueOnce(
+        new Error('UNIQUE constraint failed: productos.slug'),
+      );
+      await expect(service.create(dto())).rejects.toThrow(ConflictException);
+      repository.create.mockRejectedValueOnce(new Error('se cayó la base'));
+      await expect(service.create(dto())).rejects.toThrow('se cayó la base');
+    });
+  });
+});
+
+describe('mergeMetadata', () => {
+  it('sin cambios devuelve la metadata actual (o null)', () => {
+    expect(mergeMetadata({ catalog_id: 'c' }, undefined)).toEqual({
+      catalog_id: 'c',
+    });
+    expect(mergeMetadata(null, null)).toBeNull();
+  });
+
+  it('reemplaza solo las claves presentes y omite las undefined', () => {
+    expect(
+      mergeMetadata(
+        { catalog_id: 'c', price_unit: 'COP / persona', extra: 1 },
+        { price_unit: 'COP / grupo', images: undefined },
+      ),
+    ).toEqual({ catalog_id: 'c', price_unit: 'COP / grupo', extra: 1 });
+  });
+
+  it('permite limpiar textos con null', () => {
+    expect(
+      mergeMetadata(
+        { description_en: 'Old' },
+        {
+          description_en: null,
+        },
+      ),
+    ).toEqual({ description_en: null });
   });
 });

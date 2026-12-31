@@ -361,6 +361,7 @@ button.secondary:hover:not(:disabled) {
 
 .cotizaciones input[type='text'],
 .cotizaciones input[type='email'],
+.cotizaciones input[type='url'],
 .cotizaciones input[type='tel'],
 .cotizaciones input[type='number'],
 .cotizaciones input[type='date'],
@@ -1248,5 +1249,382 @@ details .pagos-form-grid {
 
   .pagos-form button[type='submit'] {
     align-self: stretch;
+  }
+}
+
+/* ---------- Administrador de tours (spec 15) ---------- */
+.tours-filtros {
+  grid-template-columns: 2fr 1fr 1fr auto;
+}
+
+.tours-view .status {
+  margin: 0 0 12px;
+}
+
+.tours-table td {
+  vertical-align: middle;
+}
+
+.tours-table th.col-money,
+.tours-table td.col-money {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tours-table .cell-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tours-table .cell-actions button + button {
+  margin-left: 6px;
+  min-width: 108px;
+}
+
+.tour-imagen-preview-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+  padding: 8px;
+}
+
+.tours-table .row-inactive td.cell-actions {
+  opacity: 1;
+}
+
+.tours-table .cell-thumb {
+  width: 72px;
+  padding-right: 0;
+}
+
+.tour-thumb {
+  display: block;
+  width: 64px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--info-bg);
+}
+
+.tour-thumb-vacia {
+  border: 1px dashed var(--border);
+}
+
+.tour-slug-cell {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+button.danger-button {
+  color: var(--error-text);
+  border-color: var(--error-border);
+}
+
+button.danger-button:hover:not(:disabled) {
+  background: var(--error-bg);
+}
+
+.tour-form .panel-title-row {
+  flex-wrap: wrap;
+}
+
+.tour-slug {
+  font-size: 13px;
+  color: var(--text-muted);
+  background: var(--bg);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.tour-fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tour-seccion {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tour-seccion h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.tour-precios {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.checkbox-label input {
+  width: 16px;
+  height: 16px;
+}
+
+.tour-margen {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  color: var(--success-text);
+  font-size: 14px;
+}
+
+.tour-margen.negativo {
+  background: var(--error-bg);
+  border-color: var(--error-border);
+  color: var(--error-text);
+}
+
+.tour-margen small {
+  display: block;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.lista-editable,
+.tour-opciones {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lista-editable-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.lista-vacia {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.lista-editable ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lista-item,
+.tour-opcion {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.tour-opcion {
+  display: grid;
+  grid-template-columns: 140px 1fr 1fr auto;
+}
+
+.cotizaciones .lista-item input {
+  flex: 1;
+  min-width: 0;
+}
+
+.lista-item-acciones {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.lista-agregar {
+  align-self: flex-start;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.tour-bilingue {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.tour-imagen-preview {
+  display: block;
+  margin: 6px 0 4px;
+  max-width: 240px;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--info-bg);
+}
+
+.tour-imagen-error {
+  color: var(--error-text);
+  font-size: 12px;
+}
+
+.tour-errores {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* Solo lectura (asesores): sin controles de edición */
+.tour-readonly .lista-agregar,
+.tour-readonly .lista-item-acciones {
+  display: none;
+}
+
+.tour-readonly input:disabled,
+.tour-readonly textarea:disabled,
+.tour-readonly select:disabled {
+  color: var(--text);
+  background: var(--bg);
+}
+
+@media (max-width: 640px) {
+  .tours-filtros {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .tours-filtros .field-label:first-child {
+    grid-column: span 2;
+  }
+
+  .tour-bilingue {
+    grid-template-columns: 1fr;
+  }
+
+  .tour-precios {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .tours-table td[data-label] .badge {
+    justify-self: start;
+  }
+
+  .tour-opcion {
+    grid-template-columns: 1fr auto;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed var(--border);
+  }
+
+  .tour-opcion input:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .tour-opcion input:nth-child(2),
+  .tour-opcion input:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .tour-opcion .lista-item-acciones {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+
+  .tour-acciones button {
+    flex: 1;
+  }
+
+  /* La tabla pasa a tarjetas apiladas con la miniatura a la izquierda */
+  .tours-table thead {
+    display: none;
+  }
+
+  .tours-table,
+  .tours-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .tours-table tr {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    column-gap: 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 10px;
+    padding: 8px;
+  }
+
+  .tours-table td {
+    border-bottom: none;
+    padding: 2px 0;
+    grid-column: 2;
+  }
+
+  .tours-table td.cell-thumb {
+    grid-column: 1;
+    grid-row: 1 / span 5;
+    width: auto;
+  }
+
+  .tour-thumb {
+    width: 72px;
+    height: 72px;
+  }
+
+  .tours-table td[data-label] {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    gap: 8px;
+    text-align: left;
+  }
+
+  .tours-table td[data-label='Nombre'] {
+    display: block;
+  }
+
+  .tours-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .tours-table td[data-label='Nombre']::before {
+    content: none;
+  }
+
+  .tours-table .cell-actions {
+    grid-column: 1 / -1;
+    text-align: left;
+    padding-top: 8px;
+    display: flex;
+    gap: 6px;
+  }
+
+  .tours-table .cell-actions button {
+    flex: 1;
+  }
+
+  .tours-table .cell-actions button + button {
+    margin-left: 0;
+  }
+
+  .tours-table .empty-row {
+    grid-column: 1 / -1;
+    border: none;
   }
 }
