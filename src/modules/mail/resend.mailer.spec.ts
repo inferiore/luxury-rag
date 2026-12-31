@@ -3,7 +3,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { RESEND_API_URL, ResendMailer } from './resend.mailer';
+import { RESEND_API_URL, ResendMailer, parseEmailList } from './resend.mailer';
 
 describe('ResendMailer', () => {
   const message = {
@@ -78,7 +78,38 @@ describe('ResendMailer', () => {
     const body = JSON.parse(init.body as string) as Record<string, unknown>;
     expect(body.cc).toEqual(['otro@x.com']);
     expect(body.bcc).toEqual(['copia@agencia.com']);
-    expect(body.reply_to).toBe('ventas@agencia.com');
+    expect(body.reply_to).toEqual(['ventas@agencia.com']);
+  });
+
+  it('bcc y reply_to aceptan varias direcciones separadas por coma', async () => {
+    config['resend.bcc'] = ' copia@agencia.com , gerencia@agencia.com,';
+    config['resend.replyTo'] = 'ventas@agencia.com,  reservas@agencia.com ';
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ id: 'x' }),
+    });
+    await mailer.send(message);
+    const init = (fetchMock.mock.calls[0] as unknown[])[1] as RequestInit;
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(body.bcc).toEqual(['copia@agencia.com', 'gerencia@agencia.com']);
+    expect(body.reply_to).toEqual([
+      'ventas@agencia.com',
+      'reservas@agencia.com',
+    ]);
+  });
+
+  it('omite bcc y reply_to si solo hay comas o espacios', async () => {
+    config['resend.bcc'] = ' , ';
+    config['resend.replyTo'] = '   ';
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ id: 'x' }),
+    });
+    await mailer.send(message);
+    const init = (fetchMock.mock.calls[0] as unknown[])[1] as RequestInit;
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(body).not.toHaveProperty('bcc');
+    expect(body).not.toHaveProperty('reply_to');
   });
 
   it('responde 502 con el mensaje de Resend si rechaza el envío', async () => {
@@ -106,5 +137,25 @@ describe('ResendMailer', () => {
   it('responde 502 si falla la red', async () => {
     fetchMock.mockRejectedValue(new Error('ECONNRESET'));
     await expect(mailer.send(message)).rejects.toThrow(BadGatewayException);
+  });
+});
+
+describe('parseEmailList', () => {
+  it('una dirección', () => {
+    expect(parseEmailList('a@x.com')).toEqual(['a@x.com']);
+  });
+
+  it('varias con espacios', () => {
+    expect(parseEmailList(' a@x.com ,b@y.com,  c@z.com ')).toEqual([
+      'a@x.com',
+      'b@y.com',
+      'c@z.com',
+    ]);
+  });
+
+  it('vacío, comas sueltas o undefined', () => {
+    expect(parseEmailList('')).toEqual([]);
+    expect(parseEmailList(' , ,')).toEqual([]);
+    expect(parseEmailList(undefined)).toEqual([]);
   });
 });

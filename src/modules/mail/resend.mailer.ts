@@ -16,6 +16,17 @@ export interface MailMessage {
   text: string;
 }
 
+/**
+ * "a@x.com, b@y.com" → ["a@x.com", "b@y.com"]: separa por coma, recorta
+ * espacios y descarta vacíos (QUOTES_EMAIL_REPLY_TO / QUOTES_EMAIL_BCC).
+ */
+export function parseEmailList(value: string | null | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((email) => email.trim())
+    .filter(Boolean);
+}
+
 /** Cliente mínimo de la API HTTP de Resend (spec 12), sin SDK. */
 @Injectable()
 export class ResendMailer {
@@ -36,8 +47,8 @@ export class ResendMailer {
         'El envío de emails no está configurado: define RESEND_API_KEY y QUOTES_EMAIL_FROM',
       );
     }
-    const replyTo = this.config.get<string>('resend.replyTo');
-    const bcc = this.config.get<string>('resend.bcc');
+    const replyTo = parseEmailList(this.config.get<string>('resend.replyTo'));
+    const bcc = parseEmailList(this.config.get<string>('resend.bcc'));
 
     const payload: Record<string, unknown> = {
       from,
@@ -47,8 +58,8 @@ export class ResendMailer {
       text: message.text,
     };
     if (message.cc?.length) payload.cc = message.cc;
-    if (bcc) payload.bcc = [bcc];
-    if (replyTo) payload.reply_to = replyTo;
+    if (bcc.length) payload.bcc = bcc;
+    if (replyTo.length) payload.reply_to = replyTo;
 
     let response: Response;
     try {

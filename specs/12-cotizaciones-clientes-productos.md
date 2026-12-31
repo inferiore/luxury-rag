@@ -128,8 +128,11 @@ indicativo no se migran: al editarlos, el formulario los muestra como Colombia
 ## Email (Resend)
 
 Variables: `RESEND_API_KEY`, `QUOTES_EMAIL_FROM` (dominio verificado en Resend,
-ej. `Luxury Horizon <cotizaciones@luxuryhorizon.lat>`), `QUOTES_EMAIL_REPLY_TO`,
-`QUOTES_EMAIL_BCC` (copia interna). Sin `RESEND_API_KEY` el endpoint responde
+ej. `Luxury Horizon <cotizaciones@luxuryhorizon.lat>`), `QUOTES_EMAIL_REPLY_TO`
+y `QUOTES_EMAIL_BCC` (copia interna). Las dos últimas admiten una lista
+separada por comas (`a@x.com, b@y.com`): se recortan espacios, se descartan
+vacíos y se envían a Resend como arreglos (`reply_to`, `bcc`); si quedan
+vacías se omiten. Sin `RESEND_API_KEY` el endpoint responde
 503 y el resto del módulo funciona. Si el envío falla la cotización queda en
 `borrador`; si sale bien pasa a `enviada` con `enviada_at` / `enviada_a`.
 
