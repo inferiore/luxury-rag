@@ -9,13 +9,11 @@ import {
   Query,
 } from '@nestjs/common';
 import { SearchQueryDto } from '../../common/dto/search-query.dto';
-import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { ClientesService } from './clientes.service';
 import { CreateClienteDto, UpdateClienteDto } from './dto/cliente.dto';
 import { Cliente } from './entities/cliente.entity';
 
 @Controller('clientes')
-@RequireScope('quotes')
 export class ClientesController {
   constructor(private readonly clientesService: ClientesService) {}
 

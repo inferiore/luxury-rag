@@ -26,14 +26,11 @@ WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend ./
-# Vite embebe esto en el bundle JS público en build time (import.meta.env)
-# — la key ya está pensada para ser pública (ver VITE_API_KEY en
-# frontend/.env.example), así que un ARG plano (visible en las capas de la
-# imagen) es un trade-off aceptable, no hace falta BuildKit secrets.
+# Vite embebe esto en el bundle JS en build time (import.meta.env). En
+# producción va vacío: frontend y API comparten origen. Desde spec 13 el
+# frontend no lleva ninguna API key (login con cookie de sesión).
 ARG VITE_API_BASE_URL=
-ARG VITE_API_KEY=
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
-ENV VITE_API_KEY=$VITE_API_KEY
 RUN npm run build
 
 # ---- Stage 2: runner ----------------------------------------------------

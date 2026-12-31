@@ -115,4 +115,17 @@ describe('RateLimitGuard', () => {
       expect((error as HttpException).getStatus()).toBe(401);
     }
   });
+
+  it('no aplica cupo a usuarios con sesión web', () => {
+    reflector.getAllAndOverride.mockReturnValue('query');
+    const context = {
+      switchToHttp: () => ({
+        getRequest: () => ({ user: { id: 'u1' } }),
+        getResponse: () => ({ setHeader }),
+      }),
+      getHandler: () => jest.fn(),
+      getClass: () => jest.fn(),
+    } as unknown as ExecutionContext;
+    for (let i = 0; i < 5; i++) expect(guard.canActivate(context)).toBe(true);
+  });
 });

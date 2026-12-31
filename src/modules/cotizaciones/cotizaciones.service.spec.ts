@@ -6,7 +6,7 @@ import { CotizacionesRepository } from './cotizaciones.repository';
 import { CotizacionesService } from './cotizaciones.service';
 import { UpsertCotizacionDto } from './dto/cotizacion.dto';
 import { Cotizacion } from './entities/cotizacion.entity';
-import { ResendMailer } from './resend.mailer';
+import { ResendMailer } from '../mail/resend.mailer';
 
 describe('CotizacionesService', () => {
   let service: CotizacionesService;

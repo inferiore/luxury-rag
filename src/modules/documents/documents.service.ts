@@ -209,8 +209,10 @@ export class DocumentsService {
     page?: number,
     limit?: number,
   ): Promise<PaginatedResponseDto<DocumentResponseDto>> {
-    const { page: resolvedPage, limit: resolvedLimit } =
-      this.resolvePagination(page, limit);
+    const { page: resolvedPage, limit: resolvedLimit } = this.resolvePagination(
+      page,
+      limit,
+    );
     const { items, total } = await this.documentsRepository.findAllPaginated(
       resolvedPage,
       resolvedLimit,
@@ -242,8 +244,10 @@ export class DocumentsService {
   ): Promise<PaginatedResponseDto<ChunkResponseDto>> {
     await this.findDocumentOrThrow(documentId);
 
-    const { page: resolvedPage, limit: resolvedLimit } =
-      this.resolvePagination(page, limit);
+    const { page: resolvedPage, limit: resolvedLimit } = this.resolvePagination(
+      page,
+      limit,
+    );
     const { items, total } =
       await this.chunksRepository.findByDocumentIdPaginated(
         documentId,

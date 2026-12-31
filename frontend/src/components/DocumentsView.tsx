@@ -3,6 +3,7 @@ import { getDocumentChunks, retryChunk } from '../api/chunks';
 import { getDocuments, retryFailedChunks } from '../api/documents';
 import { ApiError, type ChunkListItemDto, type DocumentListItemDto } from '../api/types';
 import { useAppStore } from '../store/appStore';
+import { isAdmin, useAuthStore } from '../store/authStore';
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -83,6 +84,8 @@ function PaginationControls({
 
 function ChunkRow({ documentId, chunk }: { documentId: string; chunk: ChunkListItemDto }) {
   const queryClient = useQueryClient();
+  // Spec 13: reintentar es solo para admin.
+  const canRetry = useAuthStore((s) => isAdmin(s.user));
 
   const retryMutation = useMutation({
     mutationFn: () => retryChunk(documentId, chunk.id),
@@ -102,7 +105,7 @@ function ChunkRow({ documentId, chunk }: { documentId: string; chunk: ChunkListI
         {chunk.errorMessage && <span>{chunk.errorMessage}</span>}
       </td>
       <td>
-        {chunk.status === 'failed' && (
+        {canRetry && chunk.status === 'failed' && (
           <button
             type="button"
             className="secondary"
@@ -192,6 +195,7 @@ function DocumentRow({ document }: { document: DocumentListItemDto }) {
   const queryClient = useQueryClient();
   const isExpanded = expandedDocumentId === document.id;
 
+  const canRetry = useAuthStore((s) => isAdmin(s.user));
   const retryFailedMutation = useMutation({
     mutationFn: () => retryFailedChunks(document.id),
     onSuccess: () => {
@@ -210,7 +214,7 @@ function DocumentRow({ document }: { document: DocumentListItemDto }) {
         </td>
         <td>{formatDate(document.createdAt)}</td>
         <td onClick={(e) => e.stopPropagation()}>
-          {document.status === 'failed' && (
+          {canRetry && document.status === 'failed' && (
             <button
               type="button"
               className="secondary"

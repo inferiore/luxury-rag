@@ -11,13 +11,11 @@ import {
   Query,
 } from '@nestjs/common';
 import { SearchQueryDto } from '../../common/dto/search-query.dto';
-import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { CotizacionesService } from './cotizaciones.service';
 import { EnviarCotizacionDto, UpsertCotizacionDto } from './dto/cotizacion.dto';
 import { Cotizacion } from './entities/cotizacion.entity';
 
 @Controller('cotizaciones')
-@RequireScope('quotes')
 export class CotizacionesController {
   constructor(private readonly cotizacionesService: CotizacionesService) {}
 

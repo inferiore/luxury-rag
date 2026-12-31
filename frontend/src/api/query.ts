@@ -1,4 +1,4 @@
-import { API_BASE_URL, authHeaders } from './config';
+import { API_BASE_URL, CREDENTIALS } from './config';
 import { ApiError, type QueryErrorResponse, type QueryRequest, type QueryResponse } from './types';
 
 /**
@@ -13,7 +13,8 @@ export async function askQuestion(question: string): Promise<QueryResponse> {
   try {
     response = await fetch(`${API_BASE_URL}/query`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      headers: { 'Content-Type': 'application/json' },
+      credentials: CREDENTIALS,
       body: JSON.stringify(payload),
     });
   } catch {

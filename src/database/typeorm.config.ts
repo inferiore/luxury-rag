@@ -8,6 +8,9 @@ import { Cliente } from '../modules/clientes/entities/cliente.entity';
 import { Producto } from '../modules/productos/entities/producto.entity';
 import { Cotizacion } from '../modules/cotizaciones/entities/cotizacion.entity';
 import { CotizacionItem } from '../modules/cotizaciones/entities/cotizacion-item.entity';
+import { Usuario } from '../modules/usuarios/entities/usuario.entity';
+import { Sesion } from '../modules/usuarios/entities/sesion.entity';
+import { PasswordResetToken } from '../modules/usuarios/entities/password-reset-token.entity';
 
 export const buildTypeOrmOptions = (
   configService: ConfigService,
@@ -35,6 +38,9 @@ export const buildTypeOrmOptions = (
     Producto,
     Cotizacion,
     CotizacionItem,
+    Usuario,
+    Sesion,
+    PasswordResetToken,
   ],
   // gen_random_uuid() (pgcrypto, ya habilitada en InitialSchema) en vez de
   // uuid_generate_v4() para las columnas uuid generadas por TypeORM.

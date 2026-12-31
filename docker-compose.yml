@@ -11,7 +11,6 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
-        VITE_API_KEY: ${VITE_API_KEY}
     container_name: rag-app
     restart: unless-stopped
     environment:
@@ -52,6 +51,7 @@ services:
       BOLD_MIN_AMOUNT_COP: ${BOLD_MIN_AMOUNT_COP:-1000}
       BOLD_LINK_EXPIRATION_HOURS: ${BOLD_LINK_EXPIRATION_HOURS:-24}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      APP_URL: ${APP_URL:-https://rag.luxuryhorizon.lat}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       QUOTES_EMAIL_FROM: ${QUOTES_EMAIL_FROM:-}
       QUOTES_EMAIL_REPLY_TO: ${QUOTES_EMAIL_REPLY_TO:-}

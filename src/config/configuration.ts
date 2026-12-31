@@ -54,6 +54,11 @@ export default () => {
         10,
       ),
     },
+    // Spec 13: URL pública de la app (enlaces de recuperación de contraseña
+    // y flag Secure de la cookie de sesión cuando es https).
+    app: {
+      url: process.env.APP_URL ?? 'https://rag.luxuryhorizon.lat',
+    },
     // Spec 12: envío de cotizaciones por email.
     resend: {
       apiKey: process.env.RESEND_API_KEY ?? '',

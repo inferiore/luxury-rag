@@ -1,5 +1,5 @@
 import { Reflector } from '@nestjs/core';
-import { REQUIRED_SCOPE_KEY } from '../auth/decorators/require-scope.decorator';
+import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { ProductosController } from './productos.controller';
 import { ProductosService } from './productos.service';
 
@@ -20,10 +20,15 @@ describe('ProductosController', () => {
     );
   });
 
-  it('exige el scope quotes', () => {
-    expect(new Reflector().get(REQUIRED_SCOPE_KEY, ProductosController)).toBe(
-      'quotes',
-    );
+  it('ver productos no exige rol; editarlos solo admin', () => {
+    const reflector = new Reflector();
+    expect(reflector.get(ROLES_KEY, ProductosController)).toBeUndefined();
+    expect(
+      reflector.get(ROLES_KEY, ProductosController.prototype.update),
+    ).toEqual(['admin']);
+    expect(
+      reflector.get(ROLES_KEY, ProductosController.prototype.search),
+    ).toBeUndefined();
   });
 
   it('search pasa término y destino', async () => {

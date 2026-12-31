@@ -1,61 +1,143 @@
-import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { logout, me } from './api/auth';
 import { AskView } from './components/AskView';
 import { DocumentsView } from './components/DocumentsView';
 import { UploadView } from './components/UploadView';
+import { AccountView } from './components/auth/AccountView';
+import { LoginView } from './components/auth/LoginView';
+import { ResetPasswordView } from './components/auth/ResetPasswordView';
 import { CotizacionesView } from './components/cotizaciones/CotizacionesView';
-import { QuotesKeyGate } from './components/cotizaciones/QuotesKeyGate';
+import { UsuariosView } from './components/usuarios/UsuariosView';
+import { parseResetToken } from './lib/reset-link';
+import { isAdmin, useAuthStore } from './store/authStore';
 
-type Tab = 'rag' | 'cotizaciones';
+type Tab = 'rag' | 'cotizaciones' | 'usuarios' | 'cuenta';
+const TABS: Tab[] = ['rag', 'cotizaciones', 'usuarios', 'cuenta'];
+const TAB_LABELS: Record<Tab, string> = {
+  rag: 'Catálogo (RAG)',
+  cotizaciones: 'Cotizaciones / Itinerarios',
+  usuarios: 'Usuarios',
+  cuenta: 'Mi cuenta',
+};
 
-function initialTab(): Tab {
-  return window.location.hash === '#cotizaciones' ? 'cotizaciones' : 'rag';
+function tabFromHash(): Tab {
+  const name = window.location.hash.replace(/^#/, '') as Tab;
+  return TABS.includes(name) ? name : 'rag';
 }
 
 function App() {
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const queryClient = useQueryClient();
+  const { status, user, setUser, clear } = useAuthStore();
+  const [tab, setTab] = useState<Tab>(tabFromHash);
+  const [resetToken, setResetToken] = useState<string | null>(() =>
+    parseResetToken(window.location.hash),
+  );
+
+  // ¿Hay una sesión abierta? La cookie es httpOnly: se pregunta al backend.
+  useEffect(() => {
+    me().then(setUser, clear);
+  }, [setUser, clear]);
+
+  // El enlace de recuperación puede abrirse con la app ya cargada.
+  useEffect(() => {
+    const onHashChange = () => {
+      const token = parseResetToken(window.location.hash);
+      if (token) setResetToken(token);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const logoutMutation = useMutation({
+    mutationFn: logout,
+    onSettled: () => {
+      queryClient.clear();
+      clear();
+    },
+  });
 
   function go(next: Tab) {
     setTab(next);
-    window.history.replaceState(null, '', next === 'cotizaciones' ? '#cotizaciones' : '#');
+    window.history.replaceState(null, '', next === 'rag' ? '#' : `#${next}`);
   }
 
+  const admin = isAdmin(user);
+  const visibleTabs = TABS.filter((t) => t !== 'usuarios' || admin);
+  const activeTab = visibleTabs.includes(tab) ? tab : 'rag';
+
+  let content;
+  if (resetToken) {
+    content = (
+      <ResetPasswordView
+        token={resetToken}
+        onDone={() => {
+          setResetToken(null);
+          window.history.replaceState(null, '', '#');
+        }}
+      />
+    );
+  } else if (status === 'loading') {
+    content = <p className="status status-loading">Cargando…</p>;
+  } else if (status === 'anonymous') {
+    content = <LoginView />;
+  } else if (activeTab === 'rag') {
+    content = (
+      <>
+        {admin && <UploadView />}
+        <DocumentsView />
+        <AskView />
+      </>
+    );
+  } else if (activeTab === 'cotizaciones') {
+    content = <CotizacionesView />;
+  } else if (activeTab === 'usuarios') {
+    content = <UsuariosView />;
+  } else {
+    content = <AccountView />;
+  }
+
+  const wide = status === 'authenticated' && !resetToken && activeTab !== 'cuenta';
+
   return (
-    <div className={`app-shell${tab === 'cotizaciones' ? ' wide' : ''}`}>
+    <div className={`app-shell${wide ? ' wide' : ''}`}>
       <header className="app-header">
-        <h1>Luxury Horizon — Herramientas internas</h1>
-        <nav className="tabs" aria-label="Secciones">
-          <button
-            type="button"
-            className={tab === 'rag' ? 'tab active' : 'tab'}
-            aria-current={tab === 'rag' ? 'page' : undefined}
-            onClick={() => go('rag')}
-          >
-            Catálogo (RAG)
-          </button>
-          <button
-            type="button"
-            className={tab === 'cotizaciones' ? 'tab active' : 'tab'}
-            aria-current={tab === 'cotizaciones' ? 'page' : undefined}
-            onClick={() => go('cotizaciones')}
-          >
-            Cotizaciones / Itinerarios
-          </button>
-        </nav>
+        <div className="header-row">
+          <h1>Luxury Horizon — Herramientas internas</h1>
+          {status === 'authenticated' && user && !resetToken && (
+            <div className="user-box">
+              <span>
+                {user.nombre} <span className="badge badge-info">{user.rol}</span>
+              </span>
+              <button
+                type="button"
+                className="secondary"
+                disabled={logoutMutation.isPending}
+                onClick={() => logoutMutation.mutate()}
+              >
+                Cerrar sesión
+              </button>
+            </div>
+          )}
+        </div>
+        {status === 'authenticated' && !resetToken && (
+          <nav className="tabs" aria-label="Secciones">
+            {visibleTabs.map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={activeTab === t ? 'tab active' : 'tab'}
+                aria-current={activeTab === t ? 'page' : undefined}
+                onClick={() => go(t)}
+              >
+                {TAB_LABELS[t]}
+              </button>
+            ))}
+          </nav>
+        )}
       </header>
 
-      <main className="app-main">
-        {tab === 'rag' ? (
-          <>
-            <UploadView />
-            <DocumentsView />
-            <AskView />
-          </>
-        ) : (
-          <QuotesKeyGate>
-            <CotizacionesView />
-          </QuotesKeyGate>
-        )}
-      </main>
+      <main className="app-main">{content}</main>
     </div>
   );
 }

@@ -20,6 +20,9 @@ async function bootstrap() {
 
   app.enableCors({
     origin: corsOrigins,
+    // Spec 13: la sesión viaja en cookie; en dev (Vite :5173 → API :3000)
+    // el navegador solo la envía si CORS permite credenciales.
+    credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   });

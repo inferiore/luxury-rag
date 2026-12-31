@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchCall, installFetch, installMemoryStorage, jsonResponse } from '../test/mocks';
+import { fetchCall, installFetch, jsonResponse } from '../test/mocks';
 import { API_BASE_URL } from './config';
-import { backendMessage, NETWORK_ERROR_MESSAGE, quotesRequest, withSearch } from './http';
-import { QUOTES_KEY_STORAGE } from './quotes-key';
+import { apiRequest, backendMessage, NETWORK_ERROR_MESSAGE, withSearch } from './http';
 import { ApiError } from './types';
 
 describe('backendMessage', () => {
@@ -32,36 +31,41 @@ describe('withSearch', () => {
   });
 });
 
-describe('quotesRequest', () => {
+describe('apiRequest', () => {
   let fetchMock: ReturnType<typeof installFetch>;
 
   beforeEach(() => {
-    installMemoryStorage({ [QUOTES_KEY_STORAGE]: 'secret' });
     fetchMock = installFetch();
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('hace GET con la key de cotizaciones y devuelve el JSON', async () => {
+  it('hace GET con la cookie de sesión (credentials include) y devuelve el JSON', async () => {
     fetchMock.mockResolvedValue(jsonResponse([{ id: 1 }]));
-    await expect(quotesRequest('/clientes', { errorLabel: 'x' })).resolves.toEqual([{ id: 1 }]);
+    await expect(apiRequest('/clientes', { errorLabel: 'x' })).resolves.toEqual([{ id: 1 }]);
     const { url, init } = fetchCall(fetchMock);
     expect(url).toBe(`${API_BASE_URL}/clientes`);
     expect(init.method).toBe('GET');
-    expect(init.headers).toEqual({ Authorization: 'Bearer secret' });
+    expect(init.credentials).toBe('include');
+    expect(init.headers).toEqual({});
     expect(init.body).toBeUndefined();
   });
 
   it('serializa el body y agrega Content-Type', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
-    await quotesRequest('/x', { method: 'POST', body: { a: 1 }, errorLabel: 'x' });
+    await apiRequest('/x', { method: 'POST', body: { a: 1 }, errorLabel: 'x' });
     const { init } = fetchCall(fetchMock);
     expect(init.body).toBe('{"a":1}');
     expect(init.headers).toMatchObject({ 'Content-Type': 'application/json' });
   });
 
+  it('devuelve undefined en respuestas 204', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 204, json: () => Promise.reject(new Error('vacío')) } as Response);
+    await expect(apiRequest('/x', { method: 'POST', errorLabel: 'x' })).resolves.toBeUndefined();
+  });
+
   it('convierte errores HTTP en ApiError con el mensaje del backend', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ message: 'Ya existe' }, 409));
-    const error = await quotesRequest('/x', { errorLabel: 'crear' }).catch((e: unknown) => e);
+    const error = await apiRequest('/x', { errorLabel: 'crear' }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ message: 'Ya existe', status: 409, isBackendError: true });
   });
@@ -72,14 +76,14 @@ describe('quotesRequest', () => {
       status: 500,
       json: () => Promise.reject(new Error('html')),
     } as Response);
-    await expect(quotesRequest('/x', { errorLabel: 'crear el cliente' })).rejects.toThrow(
+    await expect(apiRequest('/x', { errorLabel: 'crear el cliente' })).rejects.toThrow(
       'Error 500 al crear el cliente.',
     );
   });
 
   it('reporta fallo de red como ApiError no-backend', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
-    const error = await quotesRequest('/x', { errorLabel: 'x' }).catch((e: unknown) => e);
+    const error = await apiRequest('/x', { errorLabel: 'x' }).catch((e: unknown) => e);
     expect(error).toMatchObject({
       message: NETWORK_ERROR_MESSAGE,
       status: null,

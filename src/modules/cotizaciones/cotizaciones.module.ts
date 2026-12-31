@@ -7,15 +7,16 @@ import { CotizacionesRepository } from './cotizaciones.repository';
 import { CotizacionesService } from './cotizaciones.service';
 import { CotizacionItem } from './entities/cotizacion-item.entity';
 import { Cotizacion } from './entities/cotizacion.entity';
-import { ResendMailer } from './resend.mailer';
+import { MailModule } from '../mail/mail.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Cotizacion, CotizacionItem]),
     ClientesModule,
     ProductosModule,
+    MailModule,
   ],
   controllers: [CotizacionesController],
-  providers: [CotizacionesService, CotizacionesRepository, ResendMailer],
+  providers: [CotizacionesService, CotizacionesRepository],
 })
 export class CotizacionesModule {}

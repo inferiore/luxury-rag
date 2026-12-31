@@ -34,9 +34,12 @@ export class RateLimitGuard implements CanActivate {
     if (!action) return true;
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    // Spec 13: el cupo aplica a clientes de API. Las personas con sesión web
+    // (usuarios internos autenticados) no tienen límite.
+    if (request.user) return true;
     const apiClient = request.apiClient;
     if (!apiClient) {
-      // Solo puede pasar si ApiKeyGuard no corrió antes — ver el orden de
+      // Solo puede pasar si AuthGuard no corrió antes — ver el orden de
       // registro en AuthModule.providers. Falla cerrado.
       throw new HttpException('No autenticado', HttpStatus.UNAUTHORIZED);
     }

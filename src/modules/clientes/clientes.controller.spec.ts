@@ -1,5 +1,5 @@
 import { Reflector } from '@nestjs/core';
-import { REQUIRED_SCOPE_KEY } from '../auth/decorators/require-scope.decorator';
+import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { ClientesController } from './clientes.controller';
 import { ClientesService } from './clientes.service';
 
@@ -19,10 +19,8 @@ describe('ClientesController', () => {
     controller = new ClientesController(service as unknown as ClientesService);
   });
 
-  it('exige el scope quotes', () => {
-    expect(new Reflector().get(REQUIRED_SCOPE_KEY, ClientesController)).toBe(
-      'quotes',
-    );
+  it('cualquier usuario con sesión puede usarlo (sin rol requerido)', () => {
+    expect(new Reflector().get(ROLES_KEY, ClientesController)).toBeUndefined();
   });
 
   it('search pasa el término', async () => {

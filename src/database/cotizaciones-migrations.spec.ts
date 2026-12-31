@@ -3,6 +3,7 @@ import { AddScopesToApiClients1798676700000 } from './migrations/1798676700000-A
 import { CreateCotizacionesSchema1798676800000 } from './migrations/1798676800000-CreateCotizacionesSchema';
 import { SeedProductosCatalogo1798676900000 } from './migrations/1798676900000-SeedProductosCatalogo';
 import { FixProductosSeedColumns1798677000000 } from './migrations/1798677000000-FixProductosSeedColumns';
+import { CreateUsuariosAuth1798677100000 } from './migrations/1798677100000-CreateUsuariosAuth';
 import { catalogToProductoRows } from './seeds/catalogo-to-productos';
 import { CATALOGO_SNAPSHOT } from './seeds/catalogo.snapshot';
 
@@ -195,5 +196,40 @@ describe('FixProductosSeedColumns1798677000000', () => {
     await expect(
       new FixProductosSeedColumns1798677000000().down(),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('CreateUsuariosAuth1798677100000', () => {
+  it('crea usuarios, sesiones y tokens con FKs en cascada y email único', async () => {
+    const { runner, mock } = mockQueryRunner('postgres');
+    await new CreateUsuariosAuth1798677100000().up(runner);
+    const tables = mock.createTable.mock.calls.map((c) => (c as Table[])[0]);
+    expect(tables.map((t) => t.name)).toEqual([
+      'usuarios',
+      'sesiones',
+      'password_reset_tokens',
+    ]);
+    const [usuarios, sesiones, tokens] = tables;
+    expect(usuarios.columns.find((c) => c.name === 'email')?.isUnique).toBe(
+      true,
+    );
+    expect(
+      sesiones.columns.find((c) => c.name === 'token_hash')?.isUnique,
+    ).toBe(true);
+    expect(sesiones.foreignKeys[0].onDelete).toBe('CASCADE');
+    expect(tokens.foreignKeys[0].onDelete).toBe('CASCADE');
+    expect(sesiones.columns.find((c) => c.name === 'expires_at')?.type).toBe(
+      'timestamptz',
+    );
+  });
+
+  it('down elimina las tablas en orden inverso', async () => {
+    const { runner, mock } = mockQueryRunner('mysql');
+    await new CreateUsuariosAuth1798677100000().down(runner);
+    expect(mock.dropTable.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+      'password_reset_tokens',
+      'sesiones',
+      'usuarios',
+    ]);
   });
 });

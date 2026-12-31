@@ -14,7 +14,7 @@ import {
 } from './cotizaciones.repository';
 import { EnviarCotizacionDto, UpsertCotizacionDto } from './dto/cotizacion.dto';
 import { Cotizacion } from './entities/cotizacion.entity';
-import { ResendMailer } from './resend.mailer';
+import { ResendMailer } from '../mail/resend.mailer';
 
 @Injectable()
 export class CotizacionesService {

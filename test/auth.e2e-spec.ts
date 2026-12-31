@@ -6,7 +6,10 @@ import { App } from 'supertest/types';
 import { ApiClientsRepository } from '../src/modules/auth/api-clients.repository';
 import { hashApiKey } from '../src/modules/auth/api-key-hash.util';
 import { ApiClient } from '../src/modules/auth/entities/api-client.entity';
-import { ApiKeyGuard } from '../src/modules/auth/guards/api-key.guard';
+import { AuthGuard } from '../src/modules/auth/guards/auth.guard';
+import { RolesGuard } from '../src/modules/auth/guards/roles.guard';
+import { AllowApiKey } from '../src/modules/auth/decorators/allow-api-key.decorator';
+import { SesionesRepository } from '../src/modules/usuarios/sesiones.repository';
 import { RateLimitGuard } from '../src/modules/auth/guards/rate-limit.guard';
 import { RateLimit } from '../src/modules/auth/decorators/rate-limit.decorator';
 import { Public } from '../src/modules/auth/decorators/public.decorator';
@@ -43,6 +46,7 @@ class TestController {
   }
 
   @Get('limited')
+  @AllowApiKey()
   @RateLimit('query')
   limitedRoute() {
     return { ok: true };
@@ -61,8 +65,14 @@ class TestController {
           ),
       },
     },
-    { provide: APP_GUARD, useClass: ApiKeyGuard },
+    // Spec 13: sin sesiones en esta prueba; solo se ejercita la API key.
+    {
+      provide: SesionesRepository,
+      useValue: { findByTokenHash: () => Promise.resolve(null) },
+    },
+    { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: RateLimitGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })
 class TestAuthModule {}

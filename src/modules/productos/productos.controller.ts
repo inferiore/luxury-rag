@@ -7,13 +7,12 @@ import {
   Patch,
   Query,
 } from '@nestjs/common';
-import { RequireScope } from '../auth/decorators/require-scope.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { SearchProductosQueryDto, UpdateProductoDto } from './dto/producto.dto';
 import { Producto } from './entities/producto.entity';
 import { ProductosService } from './productos.service';
 
 @Controller('productos')
-@RequireScope('quotes')
 export class ProductosController {
   constructor(private readonly productosService: ProductosService) {}
 
@@ -28,6 +27,7 @@ export class ProductosController {
   }
 
   @Patch(':id')
+  @Roles('admin')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateProductoDto,

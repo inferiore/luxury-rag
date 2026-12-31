@@ -1,5 +1,4 @@
-import { API_BASE_URL } from './config';
-import { quotesAuthHeaders } from './quotes-key';
+import { API_BASE_URL, CREDENTIALS } from './config';
 import { ApiError } from './types';
 
 export const NETWORK_ERROR_MESSAGE =
@@ -16,18 +15,22 @@ export function backendMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
-export interface QuotesRequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH';
+export interface ApiRequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   errorLabel: string;
 }
 
-/** fetch JSON contra las rutas de spec 12 con la key de cotizaciones. */
-export async function quotesRequest<T>(
+/**
+ * fetch JSON con la cookie de sesión (spec 13). Respuestas 204 devuelven
+ * undefined. Un 401 llega como ApiError(status 401): React Query lo
+ * intercepta globalmente y devuelve al login (ver main.tsx).
+ */
+export async function apiRequest<T>(
   path: string,
-  { method = 'GET', body, errorLabel }: QuotesRequestOptions,
+  { method = 'GET', body, errorLabel }: ApiRequestOptions,
 ): Promise<T> {
-  const headers: Record<string, string> = { ...quotesAuthHeaders() };
+  const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
   let response: Response;
@@ -35,6 +38,7 @@ export async function quotesRequest<T>(
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
+      credentials: CREDENTIALS,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -55,6 +59,7 @@ export async function quotesRequest<T>(
     );
   }
 
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 

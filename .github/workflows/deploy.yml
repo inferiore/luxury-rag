@@ -41,7 +41,6 @@ jobs:
           # relativas funcionan solas (ver README, sección Producción).
           build-args: |
             VITE_API_BASE_URL=
-            VITE_API_KEY=${{ secrets.VITE_API_KEY }}
 
   deploy:
     needs: build-and-push

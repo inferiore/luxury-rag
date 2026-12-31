@@ -424,9 +424,9 @@ describe('DocumentsService', () => {
     it('lanza 404 si el documento no existe', async () => {
       repository.findById.mockResolvedValue(null);
 
-      await expect(
-        service.listChunksByDocument(missingUuid),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.listChunksByDocument(missingUuid)).rejects.toThrow(
+        NotFoundException,
+      );
       expect(chunksRepository.findByDocumentIdPaginated).not.toHaveBeenCalled();
     });
 

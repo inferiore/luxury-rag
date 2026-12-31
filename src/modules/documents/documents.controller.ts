@@ -22,14 +22,20 @@ import {
   RetryFailedChunksResponseDto,
 } from './dto/retry-response.dto';
 import { RateLimit } from '../auth/decorators/rate-limit.decorator';
+import { AllowApiKey } from '../auth/decorators/allow-api-key.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 
+// Sesión web o API key servidor-a-servidor (spec 13). Subir y reintentar:
+// solo admin (o la integración con API key).
 @Controller('documents')
+@AllowApiKey()
 export class DocumentsController {
   constructor(private readonly documentsService: DocumentsService) {}
 
   @Post('upload')
+  @Roles('admin')
   @HttpCode(HttpStatus.ACCEPTED)
   @RateLimit('upload')
   @UseInterceptors(
@@ -71,6 +77,7 @@ export class DocumentsController {
   }
 
   @Post(':documentId/chunks/:chunkId/retry')
+  @Roles('admin')
   @HttpCode(HttpStatus.ACCEPTED)
   async retryChunk(
     @Param('documentId') documentId: string,
@@ -80,6 +87,7 @@ export class DocumentsController {
   }
 
   @Post(':id/retry-failed-chunks')
+  @Roles('admin')
   @HttpCode(HttpStatus.ACCEPTED)
   async retryFailedChunks(
     @Param('id') id: string,

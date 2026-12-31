@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchCall, installFetch, installMemoryStorage, jsonResponse } from '../test/mocks';
+import { fetchCall, installFetch, jsonResponse } from '../test/mocks';
 import { createCliente, searchClientes, updateCliente } from './clientes';
 import { API_BASE_URL } from './config';
 import {
@@ -10,12 +10,10 @@ import {
 } from './cotizaciones';
 import type { UpsertCotizacionPayload } from './cotizaciones-types';
 import { getProducto, searchProductos } from './productos';
-import { QUOTES_KEY_STORAGE } from './quotes-key';
 
 let fetchMock: ReturnType<typeof installFetch>;
 
 beforeEach(() => {
-  installMemoryStorage({ [QUOTES_KEY_STORAGE]: 'k' });
   fetchMock = installFetch();
   fetchMock.mockResolvedValue(jsonResponse({ id: 'x' }));
 });

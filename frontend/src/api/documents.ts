@@ -1,4 +1,4 @@
-import { API_BASE_URL, authHeaders } from './config';
+import { API_BASE_URL, CREDENTIALS } from './config';
 import {
   ApiError,
   type DocumentListItemDto,
@@ -21,7 +21,7 @@ export async function uploadTours(file: File): Promise<UploadSuccessResponse> {
   try {
     response = await fetch(`${API_BASE_URL}/documents/upload`, {
       method: 'POST',
-      headers: { ...authHeaders() },
+      credentials: CREDENTIALS,
       body: formData,
     });
   } catch {
@@ -57,7 +57,7 @@ export async function getDocuments(
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}/documents?page=${page}&limit=${limit}`, {
-      headers: { ...authHeaders() },
+      credentials: CREDENTIALS,
     });
   } catch {
     throw new ApiError(
@@ -89,7 +89,7 @@ export async function getDocument(id: string): Promise<DocumentListItemDto> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}/documents/${id}`, {
-      headers: { ...authHeaders() },
+      credentials: CREDENTIALS,
     });
   } catch {
     throw new ApiError(
@@ -125,7 +125,7 @@ export async function retryFailedChunks(documentId: string): Promise<RetryFailed
   try {
     response = await fetch(`${API_BASE_URL}/documents/${documentId}/retry-failed-chunks`, {
       method: 'POST',
-      headers: { ...authHeaders() },
+      credentials: CREDENTIALS,
     });
   } catch {
     throw new ApiError(
