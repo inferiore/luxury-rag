@@ -4,6 +4,7 @@ import { getCotizacion, listCotizaciones } from '../../api/cotizaciones';
 import { ApiError } from '../../api/types';
 import { formatMoney, formatNumero } from '../../lib/cotizacion';
 import { descargarYGuardarPdf } from '../../lib/descargas';
+import { indicadorPago } from '../../lib/pagos';
 import { useCotizacionStore } from '../../store/cotizacionStore';
 
 export function CotizacionesRecientes({ onOpen }: { onOpen?: () => void }) {
@@ -68,20 +69,21 @@ export function CotizacionesRecientes({ onOpen }: { onOpen?: () => void }) {
             <th>Emisión</th>
             <th className="col-money">Total</th>
             <th>Estado</th>
+            <th>Pago</th>
             <th aria-label="PDF" />
           </tr>
         </thead>
         <tbody>
           {query.isLoading && (
             <tr>
-              <td colSpan={7} className="empty-row">
+              <td colSpan={8} className="empty-row">
                 Cargando…
               </td>
             </tr>
           )}
           {query.isSuccess && !query.data.length && (
             <tr>
-              <td colSpan={7} className="empty-row">
+              <td colSpan={8} className="empty-row">
                 No hay cotizaciones.
               </td>
             </tr>
@@ -105,6 +107,16 @@ export function CotizacionesRecientes({ onOpen }: { onOpen?: () => void }) {
                 >
                   {c.estado}
                 </span>
+              </td>
+              <td>
+                {(() => {
+                  const ind = indicadorPago(c);
+                  return ind ? (
+                    <span className={`badge badge-pago ${ind.clase}`}>{ind.texto}</span>
+                  ) : (
+                    <span className="pago-meta">—</span>
+                  );
+                })()}
               </td>
               <td>
                 <button

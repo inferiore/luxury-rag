@@ -100,6 +100,9 @@ export interface CotizacionDto {
   items?: CotizacionItemDto[];
   createdAt: string;
   updatedAt: string;
+  /** Solo en el listado (spec 14): Σ pagos confirmados y total − pagado. */
+  pagado?: number;
+  saldo?: number;
 }
 
 export interface UpsertCotizacionPayload {
@@ -119,6 +122,76 @@ export interface UpsertCotizacionPayload {
 }
 
 export interface EnviarCotizacionPayload {
+  to?: string;
+  cc?: string[];
+}
+
+// ---- Pagos y recibos de caja (rag/specs/14-pagos-recibos-caja.md) ----
+
+export const METODOS_PAGO_MANUAL = ['efectivo', 'transferencia', 'otro'] as const;
+export type MetodoPagoManual = (typeof METODOS_PAGO_MANUAL)[number];
+export type MetodoPago = 'bold' | MetodoPagoManual;
+export type EstadoPago = 'pendiente' | 'pagado' | 'vencido' | 'anulado';
+
+export interface ReciboDto {
+  id: string;
+  numero: number;
+  monto: number;
+  totalCotizacion: number;
+  saldoPendiente: number;
+  concepto: string;
+  fecha: string;
+  enviadoAt: string | null;
+  enviadoA: string | null;
+  anuladoAt: string | null;
+  createdAt: string;
+}
+
+export interface PagoDto {
+  id: string;
+  cotizacionId: string;
+  metodo: MetodoPago;
+  estado: EstadoPago;
+  monto: number;
+  descripcion: string | null;
+  boldPaymentLink: string | null;
+  boldUrl: string | null;
+  expiresAt: string | null;
+  pagadoAt: string | null;
+  referencia: string | null;
+  creadoPor: { id: string; nombre: string } | null;
+  createdAt: string;
+  recibo: ReciboDto | null;
+}
+
+export interface ResumenPagosDto {
+  total: number;
+  pagado: number;
+  saldo: number;
+}
+
+export interface PagosCotizacionDto {
+  cotizacionId: string;
+  resumen: ResumenPagosDto;
+  pagos: PagoDto[];
+  /** Solo tras verificar un enlace: estado reportado por Bold. */
+  estadoBold?: string;
+}
+
+export interface CrearEnlacePayload {
+  monto: number;
+  descripcion?: string;
+}
+
+export interface PagoManualPayload {
+  monto: number;
+  metodo: MetodoPagoManual;
+  referencia?: string;
+  descripcion?: string;
+  fecha?: string;
+}
+
+export interface EnviarReciboPayload {
   to?: string;
   cc?: string[];
 }

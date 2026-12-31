@@ -656,7 +656,7 @@ ul.status {
 
 .recientes-table {
   margin-top: 12px;
-  min-width: 560px;
+  min-width: 660px;
 }
 
 .recientes-table .col-money {
@@ -1039,4 +1039,214 @@ ul.status {
 .clientes-filtros input,
 .clientes-filtros select {
   height: 38px;
+}
+
+/* ---------- Pagos y recibos de caja (spec 14) ---------- */
+.pagos-resumen {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 8px 0 16px;
+}
+
+.pagos-resumen > div {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pagos-resumen span {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.pagos-resumen strong {
+  font-size: 16px;
+}
+
+.pagos-resumen .saldo-pendiente {
+  border-color: var(--info-border);
+  background: var(--info-bg);
+}
+
+.pagos-resumen .saldo-cero {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.pagos-form {
+  border-top: 1px solid var(--border);
+  padding: 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pagos-form h3 {
+  font-size: 15px;
+  margin: 0;
+}
+
+.pagos-form summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.pagos-form form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.pagos-form button[type='submit'] {
+  align-self: flex-start;
+}
+
+.pagos-form-grid {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) 2fr;
+  gap: 10px;
+}
+
+details .pagos-form-grid {
+  grid-template-columns: 1fr 1fr;
+}
+
+.pagos-form-grid .span-2 {
+  grid-column: span 2;
+}
+
+.pagos-lista {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pago-item {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pago-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pago-meta {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.pago-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.cotizaciones .pago-acciones input.pago-url {
+  flex: 1 1 220px;
+  width: auto;
+  font-size: 13px;
+}
+
+.button-link {
+  display: inline-block;
+  padding: 9px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.button-link.secondary {
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.button-link.secondary:hover {
+  background: var(--info-bg);
+}
+
+.button-link.whatsapp {
+  background: #1a9e50;
+  color: #fff;
+}
+
+.button-link.whatsapp:hover {
+  background: #158043;
+}
+
+.pago-recibo {
+  border-top: 1px dashed var(--border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.pago-envio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cotizaciones .pago-envio input {
+  flex: 1 1 200px;
+  width: auto;
+}
+
+.link-button.danger-link {
+  color: var(--error-text);
+}
+
+.badge-pago {
+  text-transform: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .pagos-resumen {
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+  }
+
+  .pagos-resumen > div {
+    padding: 8px;
+  }
+
+  .pagos-resumen strong {
+    font-size: 13px;
+  }
+
+  .pagos-form-grid,
+  details .pagos-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pagos-form-grid .span-2 {
+    grid-column: auto;
+  }
+
+  .pagos-form button[type='submit'] {
+    align-self: stretch;
+  }
 }

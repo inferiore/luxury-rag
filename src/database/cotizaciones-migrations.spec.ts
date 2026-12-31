@@ -5,6 +5,7 @@ import { SeedProductosCatalogo1798676900000 } from './migrations/1798676900000-S
 import { FixProductosSeedColumns1798677000000 } from './migrations/1798677000000-FixProductosSeedColumns';
 import { CreateUsuariosAuth1798677100000 } from './migrations/1798677100000-CreateUsuariosAuth';
 import { AddPdfToCotizaciones1798677200000 } from './migrations/1798677200000-AddPdfToCotizaciones';
+import { CreatePagosRecibos1798677300000 } from './migrations/1798677300000-CreatePagosRecibos';
 import { catalogToProductoRows } from './seeds/catalogo-to-productos';
 import { CATALOGO_SNAPSHOT } from './seeds/catalogo.snapshot';
 
@@ -269,6 +270,61 @@ describe('AddPdfToCotizaciones1798677200000', () => {
       'pdf_generated_at',
       'pdf_hash',
       'pdf_path',
+    ]);
+  });
+});
+
+describe('CreatePagosRecibos1798677300000', () => {
+  it('crea cotizacion_pagos y recibos_caja con sus llaves foráneas', async () => {
+    const { runner, mock } = mockQueryRunner('postgres');
+    await new CreatePagosRecibos1798677300000().up(runner);
+    const [pagos, recibos] = mock.createTable.mock.calls.map(
+      ([t]) => t as Table,
+    );
+    expect(pagos.name).toBe('cotizacion_pagos');
+    expect(recibos.name).toBe('recibos_caja');
+    expect(pagos.columns.map((c) => c.name)).toEqual(
+      expect.arrayContaining([
+        'cotizacion_id',
+        'metodo',
+        'estado',
+        'monto',
+        'bold_payment_link',
+        'bold_url',
+        'expires_at',
+        'pagado_at',
+        'referencia',
+        'creado_por',
+      ]),
+    );
+    expect(
+      pagos.foreignKeys.map((f) => [f.referencedTableName, f.onDelete]),
+    ).toEqual([
+      ['cotizaciones', 'CASCADE'],
+      ['usuarios', 'SET NULL'],
+    ]);
+    const col = (name: string) => recibos.columns.find((c) => c.name === name)!;
+    expect(col('numero').isUnique).toBe(true);
+    expect(col('pago_id').isUnique).toBe(true);
+    expect(col('anulado_at').type).toBe('timestamptz');
+    expect(recibos.foreignKeys.map((f) => f.referencedTableName)).toEqual([
+      'cotizacion_pagos',
+      'cotizaciones',
+    ]);
+  });
+
+  it('usa timestamp en motores que no son Postgres y down borra en orden', async () => {
+    const { runner, mock } = mockQueryRunner('sqlite');
+    const migration = new CreatePagosRecibos1798677300000();
+    await migration.up(runner);
+    const pagos = (mock.createTable.mock.calls as [Table][])[0][0];
+    expect(pagos.columns.find((c) => c.name === 'pagado_at')!.type).toBe(
+      'timestamp',
+    );
+    await migration.down(runner);
+    expect(mock.dropTable.mock.calls.map(([t]) => t as string)).toEqual([
+      'recibos_caja',
+      'cotizacion_pagos',
     ]);
   });
 });

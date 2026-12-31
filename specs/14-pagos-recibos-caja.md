@@ -1,0 +1,133 @@
+# Spec 14 — Enlaces de pago Bold y recibos de caja
+
+## Estado
+Implementado (2026-12-31)
+
+## Objetivo
+
+Una cotización (o itinerario) de spec 12 puede tener **varios pagos**: enlaces
+de pago de Bold (anticipo, saldo, uno nuevo si cambió el monto) y pagos
+registrados a mano (efectivo, transferencia, otro). Cada pago confirmado
+genera un **recibo de caja** en PDF, con el diseño de
+`website/recibo-pago.html` (repo del sitio), guardado en el disco del
+servidor, descargable y enviable por email.
+
+El enlace es un dato del pago, no de la cotización: la cotización puede
+cambiar y se genera otro enlace.
+
+## Decisiones (confirmadas por Eder)
+
+| Tema | Decisión |
+|---|---|
+| Monto del enlace | Editable; por defecto el **saldo pendiente** = total − Σ pagos `pagado`. Se rechazan montos ≤ 0 y por encima del saldo (un sobrepago generaría un recibo por más de lo que se debe). Los enlaces `pendiente` no descuentan saldo: pueden vencer sin pagarse. |
+| Confirmación | Sin webhook. Botón **Verificar pago** que consulta a Bold (`GET /online/link/v1/{payment_link}`) + **registro manual** de pagos recibidos por otros medios. |
+| Tope por enlace | `BOLD_MAX_AMOUNT_COP` = **30.000.000** (antes 5.000.000). Mínimo 1.000 y vencimiento 24 h sin cambios. Bold solo acepta pesos enteros. |
+| Anulación | Solo admin. El pago no se borra: pasa a `anulado`. Si tenía recibo, el recibo queda con `anulado_at`; su PDF se regenera con sello **ANULADO** y aviso, y ya no se puede enviar por email (sí descargar). Un enlace Bold anulado **sigue activo en Bold** hasta que vence (Bold no expone cómo cancelarlo): la UI lo advierte. Un pago anulado no se puede verificar. |
+| Numeración | Recibos con consecutivo propio (`recibos_caja.numero`, único) igual que las cotizaciones: `MAX + 1` con reintento si choca. Se muestra con 3 dígitos (`N° 012`). |
+| Foto de montos | El recibo guarda `total_cotizacion` y `saldo_pendiente` al emitirse: si después se edita la cotización, el recibo no cambia. |
+
+## Estados de Bold
+
+Documentados en https://developers.bold.co/pagos-en-linea/api-integration
+(consulta de un link de pago):
+
+| Bold | Pago |
+|---|---|
+| `PAID` | `pagado` → se emite el recibo |
+| `EXPIRED` | `vencido` |
+| `ACTIVE` (sin pago o con intento fallido) | sigue `pendiente` |
+| `PROCESSING` (pago en curso) | sigue `pendiente` |
+| cualquier otro | sigue `pendiente` (nunca se da por pagado algo que Bold no reporte como `PAID`) |
+
+El mapeo vive aislado en `mapBoldLinkStatus` (`src/modules/pagos/pagos-calculos.ts`).
+La documentación muestra la respuesta de la consulta **sin** el envoltorio
+`{ payload, errors }` que usa la creación; `BoldPaymentsService.getPaymentLinkStatus`
+acepta ambas formas. De la respuesta se guarda como referencia
+`payment_method · transaction_id` (p. ej. `PSE · TX_123`).
+
+## Modelo de datos (migración portable `CreatePagosRecibos1798677300000`)
+
+### `cotizacion_pagos`
+id, cotizacion_id (FK `cotizaciones`, CASCADE), metodo (`bold`/`efectivo`/`transferencia`/`otro`),
+estado (`pendiente`/`pagado`/`vencido`/`anulado`, default `pendiente`), monto decimal(14,2),
+descripcion (≤ 300), bold_payment_link (≤ 100), bold_url (≤ 500), expires_at, pagado_at,
+referencia (≤ 200), creado_por (FK `usuarios`, SET NULL), created_at, updated_at.
+Índice por cotizacion_id.
+
+### `recibos_caja`
+id, numero (int, único), pago_id (FK `cotizacion_pagos`, CASCADE, **único**: un recibo por pago),
+cotizacion_id (FK `cotizaciones`, CASCADE), monto, total_cotizacion, saldo_pendiente (decimal 14,2),
+concepto (≤ 300), fecha (date), pdf_path, pdf_hash, pdf_generated_at, enviado_at,
+enviado_a (≤ 500, destinatarios separados por coma), anulado_at, created_at.
+
+Diferencias con el planteamiento inicial, deliberadas: `total_cotizacion` y
+`saldo_pendiente` (foto de montos para el PDF) y `anulado_at` (estado del recibo
+anulado).
+
+## API (sesión requerida; asesor y admin, salvo anular)
+
+Todas las mutaciones devuelven el estado completo de pagos de la cotización:
+`{ cotizacionId, resumen: { total, pagado, saldo }, pagos: PagoPublico[], estadoBold? }`,
+donde cada pago trae su `recibo` (o null) y `creadoPor: { id, nombre }` (nunca
+el resto del usuario).
+
+| Método | Ruta | Notas |
+|---|---|---|
+| GET | `/cotizaciones/:id/pagos` | Resumen + pagos (más recientes primero) con recibos. |
+| POST | `/cotizaciones/:id/pagos/enlace` | `{ monto, descripcion? }`. `monto` entero dentro de [min, max] de Bold y ≤ saldo. Descripción por defecto `Cotización N.º 007 — <cliente>`, recortada a 100 caracteres (límite de Bold: 2–100). Queda `pendiente` con `expires_at`. 503 si falta `BOLD_API_KEY`; 502 si Bold falla (no se guarda nada). |
+| POST | `/cotizaciones/:id/pagos/manual` | `{ monto, metodo: efectivo\|transferencia\|otro, referencia?, descripcion?, fecha? }`. Fecha `YYYY-MM-DD` no futura (por defecto hoy en Colombia; se guarda a mediodía de Bogotá). Nace `pagado` y emite su recibo. |
+| POST | `/pagos/:id/verificar` | Consulta a Bold. Idempotente: si ya está `pagado` no consulta ni crea otro recibo (lo emite si faltara). Concurrencia: el cambio de estado es condicional (`WHERE estado IN …`) y `pago_id` único en recibos. |
+| POST | `/pagos/:id/anular` | **Solo admin** (`@Roles('admin')`). |
+| GET | `/recibos/:id/pdf` | Descarga `Recibo-012.pdf`. |
+| POST | `/recibos/:id/enviar` | `{ to?, cc? }`; por defecto al email del cliente. Adjunta el PDF; registra `enviado_at`/`enviado_a`. Si el PDF o el email fallan no se marca enviado. |
+
+`GET /cotizaciones` (listado) agrega `pagado` y `saldo` por cotización.
+
+## Recibo en PDF
+
+- `src/modules/pagos/recibo/recibo-pdf.renderer.ts` (pdfkit, sin navegador).
+  Banda azul medianoche con logo y datos de la agencia (compartida con el PDF
+  de cotizaciones en `cotizaciones/pdf/pdf-common.ts`), título **RECIBO DE
+  CAJA**, número y fecha; sello girado **PAGADO** (verde) o **ANULADO** (rojo);
+  datos del cliente; "Recibimos de … la suma de" con el **valor en letras**
+  (`numeroALetras`: 2.038.000 → `DOS MILLONES TREINTA Y OCHO MIL PESOS M/CTE`;
+  millones exactos llevan "DE PESOS"; centavos como `CON 50/100`); detalle
+  (concepto, fecha, referencia, valor); totales (valor total, pagado
+  anteriormente, TOTAL PAGADO, saldo pendiente); píldoras de método de pago;
+  firmas (cliente / quien registró el pago) y pie "válido como comprobante".
+- Almacenamiento: mismo `PDF_STORAGE_DIR` y volumen que las cotizaciones,
+  `<cotizacionId>/Recibo-012.pdf`. Huella sha256 de todo lo dibujado +
+  `RECIBO_TEMPLATE_VERSION`: si cambia (p. ej. se anula, cambia el cliente)
+  se regenera en la siguiente descarga/envío.
+
+## Frontend
+
+- Panel **4. Pagos** en la cotización guardada (`PagosPanel.tsx`): resumen
+  total/pagado/saldo; "Generar enlace de pago" con el monto prellenado con el
+  saldo (editable) y descripción opcional; "Registrar pago manual"; lista de
+  pagos con badge de estado. Enlaces pendientes: URL, Copiar, Abrir, WhatsApp
+  (`https://wa.me/?text=` con mensaje y URL) y Verificar pago. Por recibo:
+  Descargar recibo y Enviar por email (destinatario + CC). Admin: Anular.
+- "Cotizaciones guardadas": columna **Pago** con `Saldo $ …` o `Pagada`.
+- Lógica pura en `src/lib/pagos.ts`, llamadas en `src/api/pagos.ts`.
+
+## Configuración
+
+`BOLD_API_KEY` (ya existente, spec 11) y `BOLD_MAX_AMOUNT_COP=30000000`
+(secret de GitHub; el workflow lo escribe en el `.env` del servidor).
+
+## Pruebas
+
+Unitarias con todo mockeado: `numeroALetras`, cálculos de saldo y
+validaciones, mapeo de estados Bold, servicio (crear enlace, verificar
+pagado/pendiente/vencido e idempotencia, pago manual, anulación, envío),
+repositorio (numeración con reintento, recibo único por pago), controlador
+(anular solo admin), renderer (`%PDF`, textos clave, anulado), servicio de PDF
+(reutiliza/regenera), plantilla de email, DTOs, migración; frontend: API,
+`lib/pagos` y descargas con `fetch` mockeado. La migración se verificó contra
+SQLite (sql.js): FKs, únicos, cascada, SET NULL y `down`.
+
+## Pendiente / mejoras futuras
+
+- Webhook de Bold para confirmar pagos sin pulsar "Verificar".
+- Cancelar en Bold un enlace anulado, si Bold lo expone.

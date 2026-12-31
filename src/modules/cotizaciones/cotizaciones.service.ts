@@ -6,7 +6,7 @@ import {
 import { ClientesService } from '../clientes/clientes.service';
 import { ProductosService } from '../productos/productos.service';
 import { buildCotizacionEmail } from './cotizacion-email.template';
-import { calcularTotales, hoyEnColombia } from './cotizacion-calculos';
+import { calcularTotales, hoyEnColombia, round2 } from './cotizacion-calculos';
 import {
   CotizacionHeader,
   CotizacionItemData,
@@ -20,6 +20,9 @@ import {
   CotizacionPdfService,
 } from './pdf/cotizacion-pdf.service';
 
+/** Cotización del listado con el resumen de pagos (spec 14). */
+export type CotizacionListada = Cotizacion & { pagado: number; saldo: number };
+
 @Injectable()
 export class CotizacionesService {
   constructor(
@@ -30,8 +33,16 @@ export class CotizacionesService {
     private readonly pdfService: CotizacionPdfService,
   ) {}
 
-  findRecent(search?: string): Promise<Cotizacion[]> {
-    return this.repository.findRecent(search);
+  /** Últimas cotizaciones con lo pagado y el saldo (spec 14). */
+  async findRecent(search?: string): Promise<CotizacionListada[]> {
+    const cotizaciones = await this.repository.findRecent(search);
+    const pagado = await this.repository.pagadoPorCotizacion(
+      cotizaciones.map((c) => c.id),
+    );
+    return cotizaciones.map((c) => {
+      const p = pagado.get(c.id) ?? 0;
+      return Object.assign(c, { pagado: p, saldo: round2(c.total - p) });
+    });
   }
 
   async findById(id: string): Promise<Cotizacion> {

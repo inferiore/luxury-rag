@@ -7,6 +7,8 @@ Aprobado
 
 **Corrección post-aprobación #2 (2026-09-01), confirmada por Eder:** el diseño original (sección 7-8) asumía un caso de uso de cliente final pagando un tour del catálogo — el monto debía venir del precio en el contexto de RAG, nunca inventado, y la descripción era obligatoria. Eder aclaró que el caso de uso real es distinto: **no es para un usuario final**, es un atajo interno para crear un link de pago sin abrir la app de Bold — quien lo pide **ya indica el monto directamente en su mensaje** (no depende de ningún tour del catálogo), y la descripción es opcional, sin validar su presencia. Ver sección 10 (nueva) para el diseño corregido.
 
+**Nota (2026-12-31):** la consulta del estado de un link (`getPaymentLinkStatus`) y el tope de 30.000.000 COP por link se agregaron en `14-pagos-recibos-caja.md` para los pagos de cotizaciones; el tool de `/query` no cambia de comportamiento.
+
 ## Contexto y objetivo
 
 Hoy `POST /query` (spec `04-query-endpoint.md`, `Implementado`) hace exactamente una llamada al modelo de chat por request: recupera contexto vía similitud coseno, arma un mensaje `system` + `user`, llama a `LlmProvider.chat(messages)` una sola vez, y devuelve el string resultante (después de `stripThinkTags`) como `answer`. No existe ningún mecanismo de tool/function calling en este repo — confirmado por grep sobre todo `rag/src/`: cero ocurrencias de `tool_calls`, `tool_choice`, `tools`, `function_call`.

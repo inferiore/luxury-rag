@@ -74,15 +74,13 @@ export function filenameFromDisposition(header: string | null, fallback: string)
 }
 
 /**
- * GET /cotizaciones/:id/pdf — el backend lo guarda en disco y lo reutiliza si
- * la cotización no cambió (spec 12). Errores como ApiError (401 → login).
+ * Descarga binaria (PDF) con la cookie de sesión. Errores como ApiError
+ * (401 → login). `fallback` es el nombre si no viene Content-Disposition.
  */
-export async function descargarCotizacionPdf(id: string): Promise<ArchivoDescargado> {
+export async function descargarArchivo(path: string, fallback: string): Promise<ArchivoDescargado> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}/cotizaciones/${encodeURIComponent(id)}/pdf`, {
-      credentials: CREDENTIALS,
-    });
+    response = await fetch(`${API_BASE_URL}${path}`, { credentials: CREDENTIALS });
   } catch {
     throw new ApiError(NETWORK_ERROR_MESSAGE, null, false);
   }
@@ -101,6 +99,14 @@ export async function descargarCotizacionPdf(id: string): Promise<ArchivoDescarg
   }
   return {
     blob: await response.blob(),
-    filename: filenameFromDisposition(response.headers.get('Content-Disposition'), 'cotizacion.pdf'),
+    filename: filenameFromDisposition(response.headers.get('Content-Disposition'), fallback),
   };
+}
+
+/**
+ * GET /cotizaciones/:id/pdf — el backend lo guarda en disco y lo reutiliza si
+ * la cotización no cambió (spec 12).
+ */
+export function descargarCotizacionPdf(id: string): Promise<ArchivoDescargado> {
+  return descargarArchivo(`/cotizaciones/${encodeURIComponent(id)}/pdf`, 'cotizacion.pdf');
 }

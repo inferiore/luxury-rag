@@ -12,7 +12,7 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { SearchQueryDto } from '../../common/dto/search-query.dto';
-import { CotizacionesService } from './cotizaciones.service';
+import { CotizacionesService, CotizacionListada } from './cotizaciones.service';
 import { EnviarCotizacionDto, UpsertCotizacionDto } from './dto/cotizacion.dto';
 import { Cotizacion } from './entities/cotizacion.entity';
 
@@ -21,7 +21,7 @@ export class CotizacionesController {
   constructor(private readonly cotizacionesService: CotizacionesService) {}
 
   @Get()
-  list(@Query() query: SearchQueryDto): Promise<Cotizacion[]> {
+  list(@Query() query: SearchQueryDto): Promise<CotizacionListada[]> {
     return this.cotizacionesService.findRecent(query.search);
   }
 

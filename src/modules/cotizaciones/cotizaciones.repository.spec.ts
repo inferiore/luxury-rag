@@ -12,6 +12,7 @@ import {
 } from './cotizaciones.repository';
 import { CotizacionItem } from './entities/cotizacion-item.entity';
 import { Cotizacion } from './entities/cotizacion.entity';
+import { CotizacionPago } from '../pagos/entities/cotizacion-pago.entity';
 
 describe('CotizacionesRepository', () => {
   const header: CotizacionHeader = {
@@ -39,7 +40,8 @@ describe('CotizacionesRepository', () => {
   let cotRepo: Record<string, jest.Mock>;
   let itemRepo: Record<string, jest.Mock>;
   let manager: Record<string, jest.Mock>;
-  let dataSource: { transaction: jest.Mock };
+  let dataSource: { transaction: jest.Mock; getRepository: jest.Mock };
+  let pagosQb: Record<string, jest.Mock>;
   let typeorm: Record<string, jest.Mock>;
   let listQb: Record<string, jest.Mock>;
   let repository: CotizacionesRepository;
@@ -69,8 +71,21 @@ describe('CotizacionesRepository', () => {
       update: jest.fn(),
       delete: jest.fn(),
     };
+    pagosQb = {
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      groupBy: jest.fn().mockReturnThis(),
+      getRawMany: jest
+        .fn()
+        .mockResolvedValue([{ cotizacionId: 'q1', pagado: '1500.50' }]),
+    };
     dataSource = {
       transaction: jest.fn(runInTransaction),
+      getRepository: jest.fn(() => ({
+        createQueryBuilder: jest.fn(() => pagosQb),
+      })),
     };
     listQb = {
       leftJoinAndSelect: jest.fn().mockReturnThis(),
@@ -172,6 +187,28 @@ describe('CotizacionesRepository', () => {
       where: { id: 'q1' },
       relations: { cliente: true, items: { producto: true } },
       order: { items: { orden: 'ASC' } },
+    });
+  });
+
+  describe('pagadoPorCotizacion', () => {
+    it('suma los pagos en estado pagado agrupando por cotización', async () => {
+      const mapa = await repository.pagadoPorCotizacion(['q1', 'q2']);
+      expect(mapa).toEqual(new Map([['q1', 1500.5]]));
+      expect(dataSource.getRepository).toHaveBeenCalledWith(CotizacionPago);
+      expect(pagosQb.where).toHaveBeenCalledWith('p.estado = :estado', {
+        estado: 'pagado',
+      });
+      expect(pagosQb.andWhere).toHaveBeenCalledWith(
+        'p.cotizacionId IN (:...ids)',
+        { ids: ['q1', 'q2'] },
+      );
+    });
+
+    it('sin ids no consulta la base', async () => {
+      await expect(repository.pagadoPorCotizacion([])).resolves.toEqual(
+        new Map(),
+      );
+      expect(dataSource.getRepository).not.toHaveBeenCalled();
     });
   });
 

@@ -20,6 +20,7 @@ import { useCotizacionStore } from '../../store/cotizacionStore';
 import { ClienteForm } from '../clientes/ClienteForm';
 import { CotizacionesRecientes } from './CotizacionesRecientes';
 import { LineasTable } from './LineasTable';
+import { PagosPanel } from './PagosPanel';
 import { SearchSelect } from './SearchSelect';
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -346,6 +347,18 @@ export function CotizacionesView() {
           </p>
         )}
       </section>
+
+      {draft.id && (
+        <PagosPanel
+          key={draft.id}
+          cotizacionId={draft.id}
+          numero={draft.numero}
+          tipo={draft.tipo}
+          clienteNombre={draft.cliente?.nombresApellidos ?? null}
+          clienteEmail={draft.cliente?.email ?? null}
+          hayCambiosSinGuardar={tieneCambiosSinGuardar(draft, firmaGuardada)}
+        />
+      )}
 
       <CotizacionesRecientes
         onOpen={() => {

@@ -19,6 +19,7 @@ import { HealthModule } from './health/health.module';
 import { ClientesModule } from './modules/clientes/clientes.module';
 import { ProductosModule } from './modules/productos/productos.module';
 import { CotizacionesModule } from './modules/cotizaciones/cotizaciones.module';
+import { PagosModule } from './modules/pagos/pagos.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { CotizacionesModule } from './modules/cotizaciones/cotizaciones.module';
     ClientesModule,
     ProductosModule,
     CotizacionesModule,
+    PagosModule,
   ],
 })
 export class AppModule {}

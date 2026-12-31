@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { blobResponse, installFetch } from '../test/mocks';
-import { descargarYGuardarPdf, guardarArchivo } from './descargas';
+import { descargarYGuardarPdf, descargarYGuardarRecibo, guardarArchivo } from './descargas';
 
 function instalarDom() {
   const link = {
@@ -64,5 +64,20 @@ describe('descargarYGuardarPdf', () => {
     installFetch().mockRejectedValueOnce(new TypeError('offline'));
     await expect(descargarYGuardarPdf('q1')).rejects.toThrow();
     expect(dom.createObjectURL).not.toHaveBeenCalled();
+  });
+});
+
+describe('descargarYGuardarRecibo', () => {
+  it('descarga el recibo desde /recibos/:id/pdf y lo guarda', async () => {
+    const dom = instalarDom();
+    const fetchMock = installFetch();
+    fetchMock.mockResolvedValueOnce(
+      blobResponse(new Blob(['%PDF']), {
+        'Content-Disposition': 'attachment; filename="Recibo-003.pdf"',
+      }),
+    );
+    await expect(descargarYGuardarRecibo('r1')).resolves.toBe('Recibo-003.pdf');
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/recibos\/r1\/pdf$/);
+    expect(dom.link.download).toBe('Recibo-003.pdf');
   });
 });

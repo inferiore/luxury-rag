@@ -9,6 +9,7 @@ import {
 import { toLikePattern } from '../../common/utils/search-term';
 import { CotizacionItem } from './entities/cotizacion-item.entity';
 import { Cotizacion } from './entities/cotizacion.entity';
+import { CotizacionPago } from '../pagos/entities/cotizacion-pago.entity';
 
 export const COTIZACIONES_LIST_LIMIT = 50;
 /** Reintentos si dos cotizaciones se crean a la vez y chocan en `numero`. */
@@ -121,6 +122,21 @@ export class CotizacionesRepository {
       }
     }
     return qb.getMany();
+  }
+
+  /** Spec 14: Σ pagos en estado `pagado` por cotización (las que no tienen pagos no aparecen). */
+  async pagadoPorCotizacion(ids: string[]): Promise<Map<string, number>> {
+    if (!ids.length) return new Map();
+    const rows = await this.dataSource
+      .getRepository(CotizacionPago)
+      .createQueryBuilder('p')
+      .select('p.cotizacionId', 'cotizacionId')
+      .addSelect('SUM(p.monto)', 'pagado')
+      .where('p.estado = :estado', { estado: 'pagado' })
+      .andWhere('p.cotizacionId IN (:...ids)', { ids })
+      .groupBy('p.cotizacionId')
+      .getRawMany<{ cotizacionId: string; pagado: string | number }>();
+    return new Map(rows.map((r) => [r.cotizacionId, Number(r.pagado)]));
   }
 
   async markSent(id: string, to: string, at: Date): Promise<void> {

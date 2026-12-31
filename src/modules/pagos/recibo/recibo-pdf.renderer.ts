@@ -1,0 +1,529 @@
+import { createHash } from 'crypto';
+import PDFDocument from 'pdfkit';
+import {
+  formatMoney,
+  formatNumero,
+} from '../../cotizaciones/cotizacion-email.template';
+import type { Cotizacion } from '../../cotizaciones/entities/cotizacion.entity';
+import {
+  AGENCIA,
+  CW,
+  drawEncabezado,
+  drawSegments,
+  formatFechaLarga,
+  M,
+  PAGE_H,
+  PAGE_W,
+  PDF_COLORS as C,
+  registerPdfFonts,
+  setFont,
+  textLine,
+  type FontName,
+} from '../../cotizaciones/pdf/pdf-common';
+import type {
+  CotizacionPago,
+  MetodoPago,
+} from '../entities/cotizacion-pago.entity';
+import type { ReciboCaja } from '../entities/recibo-caja.entity';
+import { numeroALetras } from '../numero-a-letras';
+
+/**
+ * PDF del recibo de caja (spec 14) con pdfkit. Replica el diseño de
+ * website/recibo-pago.html (repo del sitio) con la misma paleta, fuentes y
+ * encabezado que el PDF de cotizaciones: sello PAGADO (o ANULADO), datos
+ * del cliente, "recibimos de … la suma de" en letras, detalle, totales con
+ * saldo pendiente, método de pago, firmas y pie.
+ *
+ * Subir RECIBO_TEMPLATE_VERSION cuando cambie el diseño: invalida la huella
+ * de los PDFs guardados y se regeneran en la próxima descarga.
+ */
+export const RECIBO_TEMPLATE_VERSION = 1;
+
+/** Todo lo que se dibuja en el recibo (y nada más: es la base de la huella). */
+export interface ReciboPdfData {
+  numero: number;
+  fecha: string;
+  concepto: string;
+  monto: number;
+  totalCotizacion: number;
+  saldoPendiente: number;
+  moneda: string;
+  metodo: MetodoPago;
+  referencia: string | null;
+  anulado: boolean;
+  /** 'Cotización N.º 007' / 'Itinerario N.º 007'. */
+  documento: string;
+  cliente: {
+    nombre: string;
+    identificacion: string;
+    telefono: string;
+    email: string | null;
+    ciudad: string | null;
+  } | null;
+  elaboradoPor: string | null;
+}
+
+export function buildReciboPdfData(
+  recibo: ReciboCaja,
+  pago: Pick<CotizacionPago, 'metodo' | 'referencia' | 'creadoPor'>,
+  cotizacion: Cotizacion,
+): ReciboPdfData {
+  const cliente = cotizacion.cliente;
+  const etiqueta =
+    cotizacion.tipo === 'itinerario' ? 'Itinerario' : 'Cotización';
+  return {
+    numero: recibo.numero,
+    fecha: recibo.fecha,
+    concepto: recibo.concepto,
+    monto: recibo.monto,
+    totalCotizacion: recibo.totalCotizacion,
+    saldoPendiente: recibo.saldoPendiente,
+    moneda: cotizacion.moneda || 'COP',
+    metodo: pago.metodo,
+    referencia: pago.referencia ?? null,
+    anulado: Boolean(recibo.anuladoAt),
+    documento: `${etiqueta} N.º ${formatNumero(cotizacion.numero)}`,
+    cliente: cliente
+      ? {
+          nombre: cliente.nombresApellidos,
+          identificacion: `${cliente.tipoIdentificacion} ${cliente.numeroIdentificacion}`,
+          telefono: cliente.telefono,
+          email: cliente.email ?? null,
+          ciudad: cliente.ciudad ?? null,
+        }
+      : null,
+    elaboradoPor: pago.creadoPor?.nombre ?? null,
+  };
+}
+
+/** `Recibo-012.pdf`. */
+export function reciboPdfFilename(numero: number): string {
+  return `Recibo-${formatNumero(numero)}.pdf`;
+}
+
+/** Huella (sha256) del contenido del recibo y la versión de la plantilla. */
+export function reciboPdfHash(data: ReciboPdfData): string {
+  return createHash('sha256')
+    .update(JSON.stringify({ v: RECIBO_TEMPLATE_VERSION, ...data }))
+    .digest('hex');
+}
+
+export interface RenderReciboOptions {
+  /** false solo en pruebas, para inspeccionar el PDF como texto. */
+  compress?: boolean;
+}
+
+export function renderReciboPdf(
+  data: ReciboPdfData,
+  options: RenderReciboOptions = {},
+): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: 'A4',
+      margins: { top: M, bottom: 0, left: M, right: M },
+      bufferPages: true,
+      compress: options.compress ?? true,
+      lang: 'es-CO',
+      info: {
+        Title: `Recibo de caja N.º ${formatNumero(data.numero)} — Luxury Horizon`,
+        Author: 'Luxury Horizon',
+        Subject: data.cliente?.nombre ?? 'Recibo de caja',
+        Creator: 'Luxury Horizon',
+      },
+    });
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+    try {
+      new ReciboPdfLayout(doc, data).draw();
+      doc.end();
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error(String(error)));
+    }
+  });
+}
+
+/** Píldoras de método de pago (la del pago queda resaltada). */
+const PILDORAS: { metodo: MetodoPago; label: string }[] = [
+  { metodo: 'efectivo', label: 'Efectivo' },
+  { metodo: 'transferencia', label: 'Transferencia bancaria' },
+  { metodo: 'bold', label: 'Bold · Tarjeta / PSE' },
+  { metodo: 'otro', label: 'Otro' },
+];
+
+const COLS = [
+  { label: 'Concepto', width: 0, align: 'left' },
+  { label: 'Fecha de pago', width: 112, align: 'left' },
+  { label: 'Referencia', width: 110, align: 'left' },
+  { label: 'Valor', width: 96, align: 'right' },
+] as const;
+const PAD_X = 10;
+const PAD_Y = 10;
+
+class ReciboPdfLayout {
+  private y = M;
+
+  constructor(
+    private readonly doc: PDFKit.PDFDocument,
+    private readonly data: ReciboPdfData,
+  ) {
+    registerPdfFonts(doc);
+  }
+
+  draw(): void {
+    this.y = drawEncabezado(this.doc, {
+      titulo: 'RECIBO DE CAJA',
+      numero: formatNumero(this.data.numero),
+      fecha: this.data.fecha,
+    });
+    this.drawSello();
+    this.drawCliente();
+    this.drawRecibimos();
+    this.drawDetalle();
+    this.drawTotales();
+    this.drawMetodo();
+    this.drawAnulado();
+    this.drawFirmas();
+    this.drawFooter();
+  }
+
+  private font(name: FontName, size: number, color: string): void {
+    setFont(this.doc, name, size, color);
+  }
+
+  private money(value: number): string {
+    return formatMoney(value, this.data.moneda);
+  }
+
+  private sectionTitle(text: string): void {
+    this.font('negrita', 7, C.golden);
+    textLine(this.doc, text.toUpperCase(), M, this.y, {
+      characterSpacing: 1.8,
+    });
+    this.y += 14;
+  }
+
+  /** Sello girado como en el recibo del sitio: PAGADO (verde) o ANULADO (rojo). */
+  private drawSello(): void {
+    const { doc } = this;
+    const texto = this.data.anulado ? 'ANULADO' : 'PAGADO';
+    const color = this.data.anulado ? C.red : C.green;
+    this.font('titulo', 18, color);
+    const w = doc.widthOfString(texto, { characterSpacing: 4 }) + 40;
+    const h = 32;
+    const x = PAGE_W - M - w - 6;
+    const y = this.y - 4;
+    doc.save();
+    doc.opacity(0.88);
+    doc.rotate(-4, { origin: [x + w / 2, y + h / 2] });
+    doc.rect(x, y, w, h).lineWidth(2.4).strokeColor(color).stroke();
+    this.font('titulo', 18, color);
+    textLine(doc, texto, x, y + 7, {
+      width: w,
+      align: 'center',
+      characterSpacing: 4,
+    });
+    doc.restore();
+    this.y += h + 16;
+  }
+
+  private drawCliente(): void {
+    const { doc } = this;
+    const cliente = this.data.cliente;
+    this.sectionTitle('Información del cliente');
+    const campos: [string, string | null | undefined][] = [
+      ['Cliente / Nombre', cliente?.nombre],
+      ['Identificación', cliente?.identificacion],
+      ['Teléfono / WhatsApp', cliente?.telefono],
+      ['Correo electrónico', cliente?.email],
+      ['Ciudad', cliente?.ciudad],
+      ['Documento', this.data.documento],
+    ];
+    const padX = 16;
+    const padY = 12;
+    const rowH = 32;
+    const cols = 3;
+    const gap = 18;
+    const colW = (CW - padX * 2 - gap * (cols - 1)) / cols;
+    const rows = Math.ceil(campos.length / cols);
+    const boxH = padY * 2 + rows * rowH - 6;
+    doc
+      .roundedRect(M, this.y, CW, boxH, 4)
+      .lineWidth(0.8)
+      .fillAndStroke(C.soft, C.border);
+    campos.forEach(([label, valor], i) => {
+      const x = M + padX + (i % cols) * (colW + gap);
+      const y = this.y + padY + Math.floor(i / cols) * rowH;
+      this.font('texto', 6.4, C.label);
+      textLine(doc, label.toUpperCase(), x, y, { characterSpacing: 0.9 });
+      this.font('medio', 9, valor ? C.text : C.label);
+      textLine(doc, valor || '—', x, y + 11, {
+        width: colW,
+        height: 12,
+        ellipsis: true,
+      });
+    });
+    this.y += boxH + 20;
+  }
+
+  /** "Recibimos de … la suma de: <LETRAS> (valor)". */
+  private drawRecibimos(): void {
+    const { doc } = this;
+    const padX = 16;
+    const padY = 12;
+    const width = CW - padX * 2 - 3;
+    const letras = numeroALetras(this.data.monto);
+    const nombre = this.data.cliente?.nombre ?? 'el cliente';
+    this.font('titulo', 13, C.midnight);
+    const letrasH = doc.heightOfString(letras, { width, lineGap: 1 });
+    const boxH = padY * 2 + 16 + letrasH + 4 + 12;
+
+    doc.rect(M, this.y, CW, boxH).fill(C.soft);
+    doc.rect(M, this.y, 3, boxH).fill(C.golden);
+    const x = M + 3 + padX;
+    let y = this.y + padY;
+    drawSegments(
+      doc,
+      [
+        ['Recibimos de ', 'texto', C.body],
+        [nombre, 'negrita', C.midnight],
+        [' la suma de:', 'texto', C.body],
+      ],
+      x,
+      y,
+      8.8,
+    );
+    y += 16;
+    this.font('titulo', 13, C.midnight);
+    doc.text(letras, x, y, { width, lineGap: 1 });
+    y = doc.y + 4;
+    this.font('negrita', 9.4, C.goldenDark);
+    textLine(doc, `(${this.money(this.data.monto)})`, x, y);
+    this.y += boxH + 20;
+  }
+
+  private drawDetalle(): void {
+    const { doc } = this;
+    this.sectionTitle('Detalle del pago');
+    const fijo = COLS.reduce((s, c) => s + c.width, 0);
+    const widths = COLS.map((c) => (c.width === 0 ? CW - fijo : c.width));
+    const xs: number[] = [];
+    widths.reduce((x, w) => {
+      xs.push(x);
+      return x + w;
+    }, M);
+
+    const headH = 22;
+    doc.rect(M, this.y, CW, headH).fill(C.midnight);
+    this.font('negrita', 6.6, C.golden);
+    COLS.forEach((col, i) => {
+      textLine(doc, col.label.toUpperCase(), xs[i] + PAD_X, this.y + 8, {
+        width: widths[i] - PAD_X * 2,
+        align: col.align,
+        characterSpacing: 1.1,
+      });
+    });
+    this.y += headH;
+
+    const conceptoW = widths[0] - PAD_X * 2;
+    const refW = widths[2] - PAD_X * 2;
+    const referencia = this.data.referencia || '—';
+    this.font('medio', 9, C.midnight);
+    const conceptoH = doc.heightOfString(this.data.concepto, {
+      width: conceptoW,
+    });
+    this.font('texto', 8.2, C.body);
+    const refH = doc.heightOfString(referencia, { width: refW });
+    const rowH = Math.max(conceptoH, refH, 12) + PAD_Y * 2;
+    const top = this.y + PAD_Y;
+
+    this.font('medio', 9, C.midnight);
+    doc.text(this.data.concepto, xs[0] + PAD_X, top, { width: conceptoW });
+    this.font('texto', 8.2, C.body);
+    textLine(doc, formatFechaLarga(this.data.fecha), xs[1] + PAD_X, top + 1, {
+      width: widths[1] - PAD_X * 2,
+    });
+    doc.text(referencia, xs[2] + PAD_X, top + 1, { width: refW });
+    this.font('medio', 9, C.text);
+    textLine(doc, this.money(this.data.monto), xs[3] + PAD_X, top + 1, {
+      width: widths[3] - PAD_X * 2,
+      align: 'right',
+    });
+    this.y += rowH;
+    doc
+      .moveTo(M, this.y)
+      .lineTo(M + CW, this.y)
+      .lineWidth(0.8)
+      .strokeColor(C.border)
+      .stroke();
+    this.y += 12;
+  }
+
+  private drawTotales(): void {
+    const { doc, data } = this;
+    const boxW = 300;
+    const x = PAGE_W - M - boxW;
+    const anterior = Math.max(
+      0,
+      data.totalCotizacion - data.saldoPendiente - data.monto,
+    );
+    const fila = (label: string, valor: string) => {
+      this.font('texto', 9, '#555555');
+      textLine(doc, label, x, this.y, { width: 150, align: 'right' });
+      textLine(doc, valor, x + 160, this.y, {
+        width: boxW - 176,
+        align: 'right',
+      });
+      this.y += 16;
+    };
+    fila('Valor total', this.money(data.totalCotizacion));
+    if (anterior > 0) fila('Pagado anteriormente', this.money(anterior));
+
+    this.y += 4;
+    const h = 28;
+    doc.roundedRect(x, this.y, boxW, h, 3).fill(C.midnight);
+    this.font('negrita', 9, C.golden);
+    textLine(doc, 'TOTAL PAGADO', x, this.y + 9.5, {
+      width: 150,
+      align: 'right',
+      characterSpacing: 1.2,
+    });
+    this.font('negrita', 12, C.white);
+    textLine(doc, this.money(data.monto), x + 160, this.y + 7.5, {
+      width: boxW - 176,
+      align: 'right',
+    });
+    this.y += h + 8;
+
+    const saldo = Math.max(0, data.saldoPendiente);
+    this.font('negrita', 9.4, saldo > 0 ? C.goldenDark : C.green);
+    textLine(doc, 'Saldo pendiente', x, this.y, { width: 150, align: 'right' });
+    textLine(
+      doc,
+      saldo > 0 ? this.money(saldo) : `${this.money(0)} · Pagado`,
+      x + 160,
+      this.y,
+      { width: boxW - 176, align: 'right' },
+    );
+    this.y += 24;
+  }
+
+  private drawMetodo(): void {
+    const { doc } = this;
+    this.sectionTitle('Método de pago');
+    let x = M;
+    const h = 20;
+    for (const { metodo, label } of PILDORAS) {
+      const activo = metodo === this.data.metodo;
+      this.font('negrita', 7.6, activo ? C.white : C.golden);
+      const w = doc.widthOfString(label, { characterSpacing: 0.8 }) + 28;
+      doc.roundedRect(x, this.y, w, h, h / 2).lineWidth(1.1);
+      if (activo) doc.fillAndStroke(C.golden, C.golden);
+      else doc.strokeColor(C.golden).stroke();
+      this.font('negrita', 7.6, activo ? C.white : C.golden);
+      textLine(doc, label, x + 14, this.y + 6, { characterSpacing: 0.8 });
+      x += w + 10;
+    }
+    this.y += h + 18;
+  }
+
+  private drawAnulado(): void {
+    if (!this.data.anulado) return;
+    const { doc } = this;
+    const h = 30;
+    doc.rect(M, this.y, CW, h).fill('#fdecea');
+    doc.rect(M, this.y, 3, h).fill(C.red);
+    this.font('negrita', 8.6, C.red);
+    textLine(
+      doc,
+      'Este recibo fue ANULADO y no es válido como comprobante de pago.',
+      M + 19,
+      this.y + 10.5,
+    );
+    this.y += h + 10;
+  }
+
+  private drawFirmas(): void {
+    const { doc } = this;
+    // Las firmas van al pie del contenido, como en el recibo del sitio.
+    this.y = Math.max(this.y + 40, PAGE_H - 160);
+    const gap = 60;
+    const w = (CW - gap) / 2;
+    const firmas: [string, string, string][] = [
+      [
+        'FIRMA DEL CLIENTE',
+        this.data.cliente?.nombre ?? 'Cliente',
+        'Recibí conforme',
+      ],
+      [
+        'ELABORADO POR',
+        this.data.elaboradoPor ?? 'Luxury Horizon',
+        'Agente de Viajes · Luxury Horizon',
+      ],
+    ];
+    firmas.forEach(([titulo, nombre, detalle], i) => {
+      const x = M + i * (w + gap);
+      doc
+        .moveTo(x, this.y)
+        .lineTo(x + w, this.y)
+        .lineWidth(0.8)
+        .strokeColor(C.midnight)
+        .stroke();
+      this.font('texto', 6.6, '#888888');
+      textLine(doc, titulo, x, this.y + 7, {
+        width: w,
+        align: 'center',
+        characterSpacing: 1.8,
+      });
+      this.font('negrita', 9.4, C.midnight);
+      textLine(doc, nombre, x, this.y + 18, {
+        width: w,
+        align: 'center',
+        height: 12,
+        ellipsis: true,
+      });
+      this.font('texto', 7.2, C.golden);
+      textLine(doc, detalle, x, this.y + 32, { width: w, align: 'center' });
+    });
+  }
+
+  private drawFooter(): void {
+    const { doc } = this;
+    const top = PAGE_H - 56;
+    doc
+      .moveTo(M, top)
+      .lineTo(M + CW, top)
+      .lineWidth(0.8)
+      .strokeColor(C.border)
+      .stroke();
+    drawSegments(
+      doc,
+      [
+        [
+          'Este recibo es válido como comprobante de pago · ',
+          'texto',
+          '#999999',
+        ],
+        ['Luxury Horizon', 'negrita', C.golden],
+        [' · Agencia de Viajes & Tours de Lujo', 'texto', '#999999'],
+      ],
+      null,
+      top + 10,
+      7,
+    );
+    drawSegments(
+      doc,
+      [
+        [
+          `${AGENCIA.email} · ${AGENCIA.telefono} · Cartagena, Colombia`,
+          'texto',
+          '#999999',
+        ],
+      ],
+      null,
+      top + 22,
+      7,
+    );
+  }
+}

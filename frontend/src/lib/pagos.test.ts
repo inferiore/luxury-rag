@@ -1,0 +1,106 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  badgeEstado,
+  BOLD_MAX_COP,
+  copiarTexto,
+  enlaceExpirado,
+  hoyColombia,
+  indicadorPago,
+  mensajeWhatsAppPago,
+  montoSugerido,
+  parseEmails,
+  validarMontoEnlace,
+  validarPagoManual,
+  whatsappUrl,
+} from './pagos';
+
+const nb = (s: string | null | undefined) => (s ?? '').replace(/\u00a0/g, ' ');
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('lib/pagos', () => {
+  it('badgeEstado', () => {
+    expect(badgeEstado('pagado')).toBe('badge-success');
+    expect(badgeEstado('pendiente')).toBe('badge-info');
+    expect(badgeEstado('vencido')).toBe('badge-error');
+    expect(badgeEstado('anulado')).toBe('badge-error');
+  });
+
+  it('montoSugerido: saldo entero o 0', () => {
+    expect(montoSugerido({ total: 10, pagado: 0, saldo: 1500.7 })).toBe(1500);
+    expect(montoSugerido({ total: 10, pagado: 10, saldo: 0 })).toBe(0);
+    expect(montoSugerido(undefined)).toBe(0);
+  });
+
+  it('validarMontoEnlace', () => {
+    expect(validarMontoEnlace(400000, 1000000)).toBeNull();
+    expect(validarMontoEnlace(0, 100)).toMatch(/mayor que cero/);
+    expect(validarMontoEnlace(1500.5, 10000)).toMatch(/enteros/);
+    expect(validarMontoEnlace(1000, 0)).toMatch(/no tiene saldo/);
+    expect(validarMontoEnlace(2000, 1500)).toMatch(/supera el saldo/);
+    expect(validarMontoEnlace(500, 1500)).toMatch(/Bold acepta/);
+    expect(validarMontoEnlace(BOLD_MAX_COP + 1, 50_000_000)).toMatch(/Bold acepta/);
+    expect(validarMontoEnlace(BOLD_MAX_COP, 50_000_000)).toBeNull();
+  });
+
+  it('validarPagoManual', () => {
+    expect(validarPagoManual(100.5, 100.5, '2026-12-30', '2026-12-31')).toBeNull();
+    expect(validarPagoManual(-1, 100, '', '2026-12-31')).toMatch(/mayor que cero/);
+    expect(validarPagoManual(1, 0, '', '2026-12-31')).toMatch(/no tiene saldo/);
+    expect(validarPagoManual(101, 100, '', '2026-12-31')).toMatch(/supera el saldo/);
+    expect(validarPagoManual(1, 100, '2027-01-01', '2026-12-31')).toMatch(/futura/);
+  });
+
+  it('hoyColombia usa la zona de Bogotá', () => {
+    expect(hoyColombia(new Date('2027-01-01T03:00:00Z'))).toBe('2026-12-31');
+  });
+
+  it('mensaje y URL de WhatsApp', () => {
+    const texto = mensajeWhatsAppPago(
+      { monto: 400000, boldUrl: 'https://checkout.bold.co/LNK_1' },
+      { numero: 7, tipo: 'cotizacion', clienteNombre: 'Ana Pérez' },
+    );
+    expect(nb(texto)).toBe(
+      'Hola Ana, este es el enlace de pago de tu cotización N.º 007 con Luxury Horizon por $ 400.000:\nhttps://checkout.bold.co/LNK_1',
+    );
+    expect(mensajeWhatsAppPago({ monto: 1, boldUrl: null }, { numero: 8, tipo: 'itinerario' })).toMatch(
+      /^Hola, este es el enlace de pago de tu itinerario N.º 008/,
+    );
+    expect(whatsappUrl('a b&c')).toBe('https://wa.me/?text=a%20b%26c');
+  });
+
+  it('indicadorPago para el listado', () => {
+    expect(indicadorPago({ total: 100, moneda: 'COP' })).toBeNull();
+    expect(indicadorPago({ total: 100, pagado: 100, saldo: 0, moneda: 'COP' })).toEqual({
+      texto: 'Pagada',
+      clase: 'badge-success',
+    });
+    const parcial = indicadorPago({ total: 100000, pagado: 40000, saldo: 60000, moneda: 'COP' });
+    expect(nb(parcial?.texto)).toBe('Saldo $ 60.000');
+    expect(parcial?.clase).toBe('badge-info');
+  });
+
+  it('enlaceExpirado', () => {
+    const now = new Date('2026-12-31T12:00:00Z');
+    expect(enlaceExpirado({ estado: 'pendiente', expiresAt: '2026-12-31T11:00:00Z' }, now)).toBe(true);
+    expect(enlaceExpirado({ estado: 'pendiente', expiresAt: '2027-01-01T00:00:00Z' }, now)).toBe(false);
+    expect(enlaceExpirado({ estado: 'pagado', expiresAt: '2026-12-01T00:00:00Z' }, now)).toBe(false);
+    expect(enlaceExpirado({ estado: 'pendiente', expiresAt: null }, now)).toBe(false);
+  });
+
+  it('copiarTexto', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    await expect(copiarTexto('x')).resolves.toBe(true);
+    expect(writeText).toHaveBeenCalledWith('x');
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    await expect(copiarTexto('x')).resolves.toBe(false);
+    vi.stubGlobal('navigator', {});
+    await expect(copiarTexto('x')).resolves.toBe(false);
+  });
+
+  it('parseEmails', () => {
+    expect(parseEmails(' a@x.com, b@y.com;c@z.com  ')).toEqual(['a@x.com', 'b@y.com', 'c@z.com']);
+    expect(parseEmails('')).toEqual([]);
+  });
+});

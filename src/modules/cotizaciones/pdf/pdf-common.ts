@@ -193,9 +193,15 @@ export function drawEncabezado(
   textLine(doc, `${AGENCIA.email}   ·   ${AGENCIA.telefono}`, bx, 84);
 
   const rx = PAGE_W - M - 170;
+  // Títulos largos ('RECIBO DE CAJA') se reducen para caber en una línea
+  // sin invadir el bloque de la agencia.
+  const tituloW = 196;
   setFont(doc, 'titulo', 19, C.white);
-  textLine(doc, titulo, rx, 32, {
-    width: 170,
+  const natural = doc.widthOfString(titulo, { characterSpacing: 2 });
+  const size = natural > tituloW ? (19 * tituloW) / natural : 19;
+  setFont(doc, 'titulo', size, C.white);
+  textLine(doc, titulo, PAGE_W - M - tituloW, 32 + (19 - size) / 2, {
+    width: tituloW,
     align: 'right',
     characterSpacing: 2,
   });

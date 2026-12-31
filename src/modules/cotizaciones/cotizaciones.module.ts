@@ -25,5 +25,8 @@ import { CotizacionPdfStorage } from './pdf/cotizacion-pdf.storage';
     CotizacionPdfService,
     CotizacionPdfStorage,
   ],
+  // Spec 14: el módulo de pagos lee cotizaciones y guarda los recibos en la
+  // misma carpeta de PDFs.
+  exports: [CotizacionesService, CotizacionPdfStorage],
 })
 export class CotizacionesModule {}

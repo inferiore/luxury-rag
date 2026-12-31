@@ -1,4 +1,5 @@
 import { descargarCotizacionPdf } from '../api/cotizaciones';
+import { descargarReciboPdf } from '../api/pagos';
 
 /**
  * Dispara la descarga de un Blob en el navegador con un <a download>
@@ -20,6 +21,13 @@ export function guardarArchivo(blob: Blob, filename: string): void {
 /** Descarga el PDF de una cotización guardada y lo guarda en el equipo. Devuelve el nombre. */
 export async function descargarYGuardarPdf(id: string): Promise<string> {
   const { blob, filename } = await descargarCotizacionPdf(id);
+  guardarArchivo(blob, filename);
+  return filename;
+}
+
+/** Descarga el PDF de un recibo de caja y lo guarda en el equipo. Devuelve el nombre. */
+export async function descargarYGuardarRecibo(reciboId: string): Promise<string> {
+  const { blob, filename } = await descargarReciboPdf(reciboId);
   guardarArchivo(blob, filename);
   return filename;
 }

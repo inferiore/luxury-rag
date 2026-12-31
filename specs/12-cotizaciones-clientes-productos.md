@@ -201,6 +201,10 @@ Por ahora (sin S3/Blob) los PDFs se guardan en `PDF_STORAGE_DIR`
 - La descarga usa `fetch` con la cookie de sesión y un `<a download>`
   temporal (`lib/descargas.ts`); el nombre sale de `Content-Disposition`.
 
+## Pagos y recibos
+
+Los enlaces de pago Bold, pagos manuales y recibos de caja de una cotización están en `14-pagos-recibos-caja.md`. El listado `GET /cotizaciones` incluye `pagado` y `saldo`.
+
 ## Pruebas
 
 Unitarias con todo mockeado (repositorios, `fetch`, servicios) — sin base de

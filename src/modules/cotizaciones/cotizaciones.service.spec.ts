@@ -19,6 +19,7 @@ describe('CotizacionesService', () => {
       | 'findById'
       | 'findRecent'
       | 'markSent'
+      | 'pagadoPorCotizacion'
     >
   >;
   let clientes: jest.Mocked<Pick<ClientesService, 'findById'>>;
@@ -59,6 +60,7 @@ describe('CotizacionesService', () => {
       findById: jest.fn().mockResolvedValue(cotizacion()),
       findRecent: jest.fn().mockResolvedValue([]),
       markSent: jest.fn().mockResolvedValue(undefined),
+      pagadoPorCotizacion: jest.fn().mockResolvedValue(new Map()),
     };
     clientes = { findById: jest.fn().mockResolvedValue({ id: 'c1' }) };
     productos = {
@@ -84,6 +86,20 @@ describe('CotizacionesService', () => {
   it('findRecent delega la búsqueda', async () => {
     await service.findRecent('ana');
     expect(repository.findRecent).toHaveBeenCalledWith('ana');
+  });
+
+  it('findRecent agrega lo pagado y el saldo de cada cotización', async () => {
+    repository.findRecent.mockResolvedValue([
+      { id: 'q1', total: 1000 } as Cotizacion,
+      { id: 'q2', total: 500 } as Cotizacion,
+    ]);
+    repository.pagadoPorCotizacion.mockResolvedValue(new Map([['q1', 400]]));
+    const lista = await service.findRecent();
+    expect(repository.pagadoPorCotizacion).toHaveBeenCalledWith(['q1', 'q2']);
+    expect(lista.map((c) => [c.id, c.pagado, c.saldo])).toEqual([
+      ['q1', 400, 600],
+      ['q2', 0, 500],
+    ]);
   });
 
   it('findById lanza 404 si no existe', async () => {
