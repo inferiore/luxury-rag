@@ -12,12 +12,14 @@ import { calendarioParaEmail } from './calendario/calendario-email';
 import { calcularTotales, hoyEnColombia, round2 } from './cotizacion-calculos';
 import {
   CotizacionHeader,
+  CotizacionHeaderConAutor,
   CotizacionItemData,
   CotizacionesRepository,
 } from './cotizaciones.repository';
 import { EnviarCotizacionDto, UpsertCotizacionDto } from './dto/cotizacion.dto';
 import { Cotizacion } from './entities/cotizacion.entity';
 import { ResendMailer } from '../mail/resend.mailer';
+import type { Usuario } from '../usuarios/entities/usuario.entity';
 import {
   CotizacionPdf,
   CotizacionPdfService,
@@ -25,6 +27,14 @@ import {
 
 /** Cotización del listado con el resumen de pagos (spec 14). */
 export type CotizacionListada = Cotizacion & { pagado: number; saldo: number };
+
+/** Agrega `elaboradoPorId` a la cabecera solo si se conoce el usuario. */
+export function conAutor(
+  header: CotizacionHeader,
+  usuario?: Pick<Usuario, 'id'>,
+): CotizacionHeaderConAutor {
+  return usuario ? { ...header, elaboradoPorId: usuario.id } : header;
+}
 
 @Injectable()
 export class CotizacionesService {
@@ -54,16 +64,31 @@ export class CotizacionesService {
     return cotizacion;
   }
 
-  async create(dto: UpsertCotizacionDto): Promise<Cotizacion> {
+  /** Spec 18: quien crea o guarda queda como "elaborado por" (nombre y firma en el PDF). */
+  async create(
+    dto: UpsertCotizacionDto,
+    usuario?: Pick<Usuario, 'id'>,
+  ): Promise<Cotizacion> {
     const { header, items } = await this.prepare(dto);
-    const id = await this.repository.createWithItems(header, items);
+    const id = await this.repository.createWithItems(
+      conAutor(header, usuario),
+      items,
+    );
     return this.findById(id);
   }
 
-  async update(id: string, dto: UpsertCotizacionDto): Promise<Cotizacion> {
+  async update(
+    id: string,
+    dto: UpsertCotizacionDto,
+    usuario?: Pick<Usuario, 'id'>,
+  ): Promise<Cotizacion> {
     const existing = await this.findById(id);
     const { header, items } = await this.prepare(dto, existing.fechaEmision);
-    await this.repository.replaceWithItems(id, header, items);
+    await this.repository.replaceWithItems(
+      id,
+      conAutor(header, usuario),
+      items,
+    );
     return this.findById(id);
   }
 

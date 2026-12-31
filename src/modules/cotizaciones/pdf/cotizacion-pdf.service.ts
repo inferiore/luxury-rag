@@ -7,6 +7,8 @@ import {
   renderCotizacionPdf,
 } from './cotizacion-pdf.renderer';
 import { CotizacionPdfStorage } from './cotizacion-pdf.storage';
+import { UsuariosRepository } from '../../usuarios/usuarios.repository';
+import type { ElaboradoPorPdf } from './firma-pdf';
 
 export interface CotizacionPdf {
   filename: string;
@@ -33,19 +35,21 @@ export class CotizacionPdfService {
   constructor(
     private readonly repository: CotizacionesRepository,
     private readonly storage: CotizacionPdfStorage,
+    private readonly usuarios: UsuariosRepository,
   ) {}
 
   async obtener(cotizacion: Cotizacion): Promise<CotizacionPdf> {
     const filename = cotizacionPdfFilename(cotizacion);
     const pdfPath = cotizacionPdfRelativePath(cotizacion);
-    const pdfHash = pdfContentHash(cotizacion);
+    const elaborado = await this.elaboradoPor(cotizacion);
+    const pdfHash = pdfContentHash(cotizacion, elaborado);
 
     if (cotizacion.pdfPath === pdfPath && cotizacion.pdfHash === pdfHash) {
       const existente = await this.storage.read(pdfPath);
       if (existente) return { filename, content: existente };
     }
 
-    const content = await renderCotizacionPdf(cotizacion);
+    const content = await renderCotizacionPdf(cotizacion, { elaborado });
     await this.storage.write(pdfPath, content);
     await this.repository.savePdfRef(
       cotizacion.id,
@@ -62,5 +66,18 @@ export class CotizacionPdfService {
       });
     }
     return { filename, content };
+  }
+
+  /** Spec 18: nombre y firma de quien guardó la cotización (si se sabe). */
+  private async elaboradoPor(
+    cotizacion: Pick<Cotizacion, 'elaboradoPorId'>,
+  ): Promise<ElaboradoPorPdf | null> {
+    if (!cotizacion.elaboradoPorId) return null;
+    const usuario = await this.usuarios.findById(cotizacion.elaboradoPorId);
+    if (!usuario) return null;
+    const firma = usuario.firmaMime
+      ? await this.usuarios.findFirma(usuario.id)
+      : null;
+    return { nombre: usuario.nombre, firma };
   }
 }

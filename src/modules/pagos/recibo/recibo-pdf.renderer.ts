@@ -26,6 +26,8 @@ import type {
 } from '../entities/cotizacion-pago.entity';
 import type { ReciboCaja } from '../entities/recibo-caja.entity';
 import { numeroALetras } from '../numero-a-letras';
+import { dibujarFirma, FIRMA_ALTO } from '../../cotizaciones/pdf/firma-pdf';
+import type { FirmaUsuario } from '../../usuarios/firma-imagen';
 
 /**
  * PDF del recibo de caja (spec 14) con pdfkit. Replica el diseño de
@@ -37,7 +39,7 @@ import { numeroALetras } from '../numero-a-letras';
  * Subir RECIBO_TEMPLATE_VERSION cuando cambie el diseño: invalida la huella
  * de los PDFs guardados y se regeneran en la próxima descarga.
  */
-export const RECIBO_TEMPLATE_VERSION = 1;
+export const RECIBO_TEMPLATE_VERSION = 2;
 
 /** Todo lo que se dibuja en el recibo (y nada más: es la base de la huella). */
 export interface ReciboPdfData {
@@ -61,12 +63,15 @@ export interface ReciboPdfData {
     ciudad: string | null;
   } | null;
   elaboradoPor: string | null;
+  /** Spec 18: huella de la firma de quien registró el pago (la imagen va en las opciones). */
+  firmaHuella: string | null;
 }
 
 export function buildReciboPdfData(
   recibo: ReciboCaja,
   pago: Pick<CotizacionPago, 'metodo' | 'referencia' | 'creadoPor'>,
   cotizacion: Cotizacion,
+  firma: FirmaUsuario | null = null,
 ): ReciboPdfData {
   const cliente = cotizacion.cliente;
   const etiqueta =
@@ -93,6 +98,7 @@ export function buildReciboPdfData(
         }
       : null,
     elaboradoPor: pago.creadoPor?.nombre ?? null,
+    firmaHuella: firma?.huella ?? null,
   };
 }
 
@@ -111,6 +117,8 @@ export function reciboPdfHash(data: ReciboPdfData): string {
 export interface RenderReciboOptions {
   /** false solo en pruebas, para inspeccionar el PDF como texto. */
   compress?: boolean;
+  /** Spec 18: imagen de la firma de quien registró el pago. */
+  firma?: Buffer | null;
 }
 
 export function renderReciboPdf(
@@ -136,7 +144,7 @@ export function renderReciboPdf(
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
     try {
-      new ReciboPdfLayout(doc, data).draw();
+      new ReciboPdfLayout(doc, data, options.firma ?? null).draw();
       doc.end();
     } catch (error) {
       reject(error instanceof Error ? error : new Error(String(error)));
@@ -167,6 +175,7 @@ class ReciboPdfLayout {
   constructor(
     private readonly doc: PDFKit.PDFDocument,
     private readonly data: ReciboPdfData,
+    private readonly firma: Buffer | null,
   ) {
     registerPdfFonts(doc);
   }
@@ -447,7 +456,9 @@ class ReciboPdfLayout {
   private drawFirmas(): void {
     const { doc } = this;
     // Las firmas van al pie del contenido, como en el recibo del sitio.
-    this.y = Math.max(this.y + 40, PAGE_H - 160);
+    // Con firma se deja espacio para la imagen sobre la línea.
+    const espacio = this.firma ? FIRMA_ALTO + 12 : 40;
+    this.y = Math.max(this.y + espacio, PAGE_H - 160);
     const gap = 60;
     const w = (CW - gap) / 2;
     const firmas: [string, string, string][] = [
@@ -464,6 +475,7 @@ class ReciboPdfLayout {
     ];
     firmas.forEach(([titulo, nombre, detalle], i) => {
       const x = M + i * (w + gap);
+      if (i === 1 && this.firma) dibujarFirma(doc, this.firma, x, this.y, w);
       doc
         .moveTo(x, this.y)
         .lineTo(x + w, this.y)

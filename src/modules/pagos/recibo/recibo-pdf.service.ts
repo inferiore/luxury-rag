@@ -4,6 +4,7 @@ import { CotizacionPdfStorage } from '../../cotizaciones/pdf/cotizacion-pdf.stor
 import type { CotizacionPago } from '../entities/cotizacion-pago.entity';
 import type { ReciboCaja } from '../entities/recibo-caja.entity';
 import { PagosRepository } from '../pagos.repository';
+import { UsuariosRepository } from '../../usuarios/usuarios.repository';
 import {
   buildReciboPdfData,
   reciboPdfFilename,
@@ -35,6 +36,7 @@ export class ReciboPdfService {
   constructor(
     private readonly repository: PagosRepository,
     private readonly storage: CotizacionPdfStorage,
+    private readonly usuarios: UsuariosRepository,
   ) {}
 
   async obtener(
@@ -42,7 +44,11 @@ export class ReciboPdfService {
     pago: Pick<CotizacionPago, 'metodo' | 'referencia' | 'creadoPor'>,
     cotizacion: Cotizacion,
   ): Promise<ReciboPdf> {
-    const data = buildReciboPdfData(recibo, pago, cotizacion);
+    // Spec 18: firma de quien registró el pago (nombre en "ELABORADO POR").
+    const firma = pago.creadoPor?.firmaMime
+      ? await this.usuarios.findFirma(pago.creadoPor.id)
+      : null;
+    const data = buildReciboPdfData(recibo, pago, cotizacion, firma);
     const filename = reciboPdfFilename(recibo.numero);
     const pdfPath = reciboPdfRelativePath(recibo);
     const pdfHash = reciboPdfHash(data);
@@ -52,7 +58,9 @@ export class ReciboPdfService {
       if (existente) return { filename, content: existente };
     }
 
-    const content = await renderReciboPdf(data);
+    const content = await renderReciboPdf(data, {
+      firma: firma?.content ?? null,
+    });
     await this.storage.write(pdfPath, content);
     await this.repository.saveReciboPdfRef(recibo.id, {
       pdfPath,

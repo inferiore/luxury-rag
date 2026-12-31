@@ -12,6 +12,8 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { SearchQueryDto } from '../../common/dto/search-query.dto';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { Usuario } from '../usuarios/entities/usuario.entity';
 import { CotizacionesService, CotizacionListada } from './cotizaciones.service';
 import { EnviarCotizacionDto, UpsertCotizacionDto } from './dto/cotizacion.dto';
 import { Cotizacion } from './entities/cotizacion.entity';
@@ -57,16 +59,20 @@ export class CotizacionesController {
   }
 
   @Post()
-  create(@Body() dto: UpsertCotizacionDto): Promise<Cotizacion> {
-    return this.cotizacionesService.create(dto);
+  create(
+    @Body() dto: UpsertCotizacionDto,
+    @CurrentUser() usuario?: Usuario,
+  ): Promise<Cotizacion> {
+    return this.cotizacionesService.create(dto, usuario);
   }
 
   @Put(':id')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpsertCotizacionDto,
+    @CurrentUser() usuario?: Usuario,
   ): Promise<Cotizacion> {
-    return this.cotizacionesService.update(id, dto);
+    return this.cotizacionesService.update(id, dto, usuario);
   }
 
   @Post(':id/enviar')

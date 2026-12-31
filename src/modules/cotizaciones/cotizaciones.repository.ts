@@ -27,6 +27,11 @@ export type CotizacionHeader = Pick<
   | 'observaciones'
 >;
 
+/** Spec 18: `elaboradoPorId` solo se escribe si viene (quién guardó). */
+export type CotizacionHeaderConAutor = CotizacionHeader & {
+  elaboradoPorId?: string | null;
+};
+
 export type CotizacionItemData = Pick<
   CotizacionItem,
   | 'productoId'
@@ -56,7 +61,7 @@ export class CotizacionesRepository {
    * mismo número se reintenta.
    */
   async createWithItems(
-    header: CotizacionHeader,
+    header: CotizacionHeaderConAutor,
     items: CotizacionItemData[],
   ): Promise<string> {
     for (let attempt = 1; ; attempt++) {
@@ -84,7 +89,7 @@ export class CotizacionesRepository {
   /** Reemplaza cabecera e items. Vuelve a `borrador`: la versión editada aún no se envió. */
   async replaceWithItems(
     id: string,
-    header: CotizacionHeader,
+    header: CotizacionHeaderConAutor,
     items: CotizacionItemData[],
   ): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
@@ -101,6 +106,8 @@ export class CotizacionesRepository {
   async findById(id: string): Promise<Cotizacion | null> {
     return this.repository.findOne({
       where: { id },
+      // Sin `elaboradoPor`: la cotización se devuelve tal cual por la API y
+      // nunca debe arrastrar el usuario (passwordHash). El PDF lo busca aparte.
       relations: { cliente: true, items: { producto: true } },
       order: { items: { orden: 'ASC' } },
     });

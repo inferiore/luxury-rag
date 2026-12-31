@@ -4,6 +4,7 @@ import { changePassword } from '../../api/auth';
 import { ApiError } from '../../api/types';
 import { useAuthStore } from '../../store/authStore';
 import { passwordError } from '../../lib/password';
+import { FirmaSection } from './FirmaSection';
 import { PasswordFields } from './PasswordFields';
 
 export function AccountView() {
@@ -78,6 +79,8 @@ export function AccountView() {
           {mutation.isPending ? 'Guardando…' : 'Cambiar contraseña'}
         </button>
       </form>
+
+      <FirmaSection />
     </section>
   );
 }

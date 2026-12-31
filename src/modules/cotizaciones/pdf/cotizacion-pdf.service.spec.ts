@@ -6,6 +6,8 @@ import {
   cotizacionPdfRelativePath,
 } from './cotizacion-pdf.service';
 import type { CotizacionPdfStorage } from './cotizacion-pdf.storage';
+import type { UsuariosRepository } from '../../usuarios/usuarios.repository';
+import type { Usuario } from '../../usuarios/entities/usuario.entity';
 
 jest.mock('./cotizacion-pdf.renderer', () => ({
   ...jest.requireActual<typeof renderer>('./cotizacion-pdf.renderer'),
@@ -22,6 +24,7 @@ describe('CotizacionPdfService', () => {
   let storage: jest.Mocked<
     Pick<CotizacionPdfStorage, 'read' | 'write' | 'remove'>
   >;
+  let usuarios: jest.Mocked<Pick<UsuariosRepository, 'findById' | 'findFirma'>>;
   const updatedAt = new Date('2027-01-01T00:00:00Z');
   const NUEVO = Buffer.from('%PDF-nuevo');
   const GUARDADO = Buffer.from('%PDF-guardado');
@@ -62,9 +65,14 @@ describe('CotizacionPdfService', () => {
       write: jest.fn().mockResolvedValue(undefined),
       remove: jest.fn().mockResolvedValue(undefined),
     };
+    usuarios = {
+      findById: jest.fn().mockResolvedValue(null),
+      findFirma: jest.fn().mockResolvedValue(null),
+    };
     service = new CotizacionPdfService(
       repository as unknown as CotizacionesRepository,
       storage as unknown as CotizacionPdfStorage,
+      usuarios as unknown as UsuariosRepository,
     );
   });
 
@@ -82,7 +90,7 @@ describe('CotizacionPdfService', () => {
     const pdf = await service.obtener(c);
 
     expect(pdf).toEqual({ filename: 'Cotizacion-007.pdf', content: NUEVO });
-    expect(render).toHaveBeenCalledWith(c);
+    expect(render).toHaveBeenCalledWith(c, { elaborado: null });
     expect(storage.write).toHaveBeenCalledWith('q1/Cotizacion-007.pdf', NUEVO);
     expect(repository.savePdfRef).toHaveBeenCalledWith(
       'q1',
@@ -156,5 +164,64 @@ describe('CotizacionPdfService', () => {
     storage.write.mockRejectedValue(new Error('ENOSPC'));
     await expect(service.obtener(cotizacion())).rejects.toThrow('ENOSPC');
     expect(repository.savePdfRef).not.toHaveBeenCalled();
+  });
+
+  describe('elaborado por (spec 18)', () => {
+    const FIRMA = {
+      mime: 'image/png' as const,
+      content: Buffer.from('png'),
+      huella: 'h1',
+    };
+
+    it('pasa al PDF el nombre y la firma de quien guardó la cotización', async () => {
+      usuarios.findById.mockResolvedValue({
+        id: 'u1',
+        nombre: 'Eder',
+        firmaMime: 'image/png',
+      } as Usuario);
+      usuarios.findFirma.mockResolvedValue(FIRMA);
+      const c = cotizacion({ elaboradoPorId: 'u1' });
+      await service.obtener(c);
+      expect(usuarios.findFirma).toHaveBeenCalledWith('u1');
+      expect(render).toHaveBeenCalledWith(c, {
+        elaborado: { nombre: 'Eder', firma: FIRMA },
+      });
+    });
+
+    it('sin firma cargada no la busca; sin usuario no hay elaborado', async () => {
+      usuarios.findById.mockResolvedValueOnce({
+        id: 'u1',
+        nombre: 'Eder',
+        firmaMime: null,
+      } as Usuario);
+      await service.obtener(cotizacion({ elaboradoPorId: 'u1' }));
+      expect(usuarios.findFirma).not.toHaveBeenCalled();
+      expect(render).toHaveBeenLastCalledWith(expect.anything(), {
+        elaborado: { nombre: 'Eder', firma: null },
+      });
+      await service.obtener(cotizacion({ elaboradoPorId: 'u-borrado' }));
+      expect(render).toHaveBeenLastCalledWith(expect.anything(), {
+        elaborado: null,
+      });
+    });
+
+    it('un cambio de firma invalida el PDF guardado', async () => {
+      usuarios.findById.mockResolvedValue({
+        id: 'u1',
+        nombre: 'Eder',
+        firmaMime: 'image/png',
+      } as Usuario);
+      usuarios.findFirma.mockResolvedValue(FIRMA);
+      const c = cotizacion({ elaboradoPorId: 'u1' });
+      c.pdfPath = cotizacionPdfRelativePath(c);
+      c.pdfHash = renderer.pdfContentHash(c, { nombre: 'Eder', firma: FIRMA });
+      await expect(service.obtener(c)).resolves.toMatchObject({
+        content: GUARDADO,
+      });
+      usuarios.findFirma.mockResolvedValue({ ...FIRMA, huella: 'h2' });
+      await expect(service.obtener(c)).resolves.toMatchObject({
+        content: NUEVO,
+      });
+    });
   });
 });

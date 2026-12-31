@@ -47,6 +47,78 @@ describe('UsuariosRepository', () => {
   });
 });
 
+describe('UsuariosRepository — firma (spec 18)', () => {
+  const PNG = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.from('png'),
+  ]);
+
+  function conQueryBuilder(row: Partial<Usuario> | null) {
+    const qb = {
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(row),
+    };
+    const orm = { ...mockTypeorm(), createQueryBuilder: jest.fn(() => qb) };
+    return {
+      qb,
+      orm,
+      repo: new UsuariosRepository(orm as unknown as Repository<Usuario>),
+    };
+  }
+
+  it('guardarFirma guarda base64, tipo y fecha; con null la quita', async () => {
+    const { orm, repo } = conQueryBuilder(null);
+    const at = new Date('2026-12-31T12:00:00Z');
+    await repo.guardarFirma('u1', { mime: 'image/png', content: PNG }, at);
+    expect(orm.update).toHaveBeenCalledWith(
+      { id: 'u1' },
+      {
+        firmaImagen: PNG.toString('base64'),
+        firmaMime: 'image/png',
+        firmaUpdatedAt: at,
+      },
+    );
+    await repo.guardarFirma('u1', null, at);
+    expect(orm.update).toHaveBeenLastCalledWith(
+      { id: 'u1' },
+      { firmaImagen: null, firmaMime: null, firmaUpdatedAt: null },
+    );
+  });
+
+  it('findFirma selecciona la columna oculta y devuelve imagen y huella', async () => {
+    const { qb, repo } = conQueryBuilder({
+      id: 'u1',
+      firmaMime: 'image/png',
+      firmaImagen: PNG.toString('base64'),
+    });
+    const firma = await repo.findFirma('u1');
+    expect(qb.addSelect).toHaveBeenCalledWith('u.firmaImagen');
+    expect(qb.where).toHaveBeenCalledWith('u.id = :id', { id: 'u1' });
+    expect(firma).toEqual({
+      mime: 'image/png',
+      content: PNG,
+      huella: expect.stringMatching(/^[0-9a-f]{16}$/) as string,
+    });
+  });
+
+  it('findFirma devuelve null si no hay firma o si no es una imagen válida', async () => {
+    await expect(
+      conQueryBuilder(null).repo.findFirma('u1'),
+    ).resolves.toBeNull();
+    await expect(
+      conQueryBuilder({ id: 'u1', firmaImagen: null }).repo.findFirma('u1'),
+    ).resolves.toBeNull();
+    await expect(
+      conQueryBuilder({
+        id: 'u1',
+        firmaImagen: Buffer.from('basura').toString('base64'),
+      }).repo.findFirma('u1'),
+    ).resolves.toBeNull();
+  });
+});
+
 describe('SesionesRepository', () => {
   const orm = mockTypeorm();
   const repo = new SesionesRepository(orm as unknown as Repository<Sesion>);

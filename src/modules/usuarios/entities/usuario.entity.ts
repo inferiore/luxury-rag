@@ -32,6 +32,20 @@ export class Usuario {
   @Column({ name: 'ultimo_login_at', type: 'timestamptz', nullable: true })
   ultimoLoginAt: Date | null;
 
+  /**
+   * Spec 18: imagen de la firma (base64, PNG o JPEG) para los PDF. Nunca se
+   * carga por defecto (`select: false`): solo la leen los PDF y la vista
+   * de la firma, vía `UsuariosRepository.findFirma`.
+   */
+  @Column({ name: 'firma_imagen', type: 'text', nullable: true, select: false })
+  firmaImagen?: string | null;
+
+  @Column({ name: 'firma_mime', type: 'varchar', length: 20, nullable: true })
+  firmaMime: string | null;
+
+  @Column({ name: 'firma_updated_at', type: 'timestamptz', nullable: true })
+  firmaUpdatedAt: Date | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 
@@ -47,6 +61,9 @@ export interface UsuarioPublico {
   rol: Rol;
   activo: boolean;
   ultimoLoginAt: Date | null;
+  /** Spec 18: tiene firma cargada (la imagen se pide aparte). */
+  tieneFirma: boolean;
+  firmaUpdatedAt: Date | null;
   createdAt: Date;
 }
 
@@ -58,6 +75,8 @@ export function toUsuarioPublico(u: Usuario): UsuarioPublico {
     rol: u.rol,
     activo: u.activo,
     ultimoLoginAt: u.ultimoLoginAt,
+    tieneFirma: !!u.firmaMime,
+    firmaUpdatedAt: u.firmaUpdatedAt ?? null,
     createdAt: u.createdAt,
   };
 }

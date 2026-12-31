@@ -181,6 +181,19 @@ describe('CotizacionesRepository', () => {
     expect(itemRepo.save).toHaveBeenCalled();
   });
 
+  it('replaceWithItems guarda elaborado_por si viene (spec 18)', async () => {
+    await repository.replaceWithItems(
+      'q1',
+      { ...header, elaboradoPorId: 'u1' },
+      [],
+    );
+    expect(manager.update).toHaveBeenCalledWith(
+      Cotizacion,
+      { id: 'q1' },
+      expect.objectContaining({ elaboradoPorId: 'u1' }),
+    );
+  });
+
   it('findById carga cliente e items con producto, ordenados', async () => {
     await repository.findById('q1');
     expect(typeorm.findOne).toHaveBeenCalledWith({

@@ -30,6 +30,7 @@ const data = (over: Partial<ReciboPdfData> = {}): ReciboPdfData => ({
     ciudad: 'Bogotá',
   },
   elaboradoPor: 'Alejandra Pérez',
+  firmaHuella: null,
   ...over,
 });
 
@@ -143,6 +144,76 @@ describe('recibo-pdf.renderer', () => {
       documento: 'Itinerario N.º 007',
       elaboradoPor: 'Eder',
       cliente: { nombre: 'Ana', identificacion: 'CC 1', email: null },
+    });
+  });
+
+  describe('firma (spec 18)', () => {
+    const PNG = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+      'base64',
+    );
+
+    it('dibuja la firma sobre la línea de ELABORADO POR', async () => {
+      const imageSpy = jest.spyOn(PDFDocument.prototype, 'image');
+      try {
+        const pdf = await renderReciboPdf(data({ firmaHuella: 'h1' }), {
+          compress: false,
+          firma: PNG,
+        });
+        expect(imageSpy.mock.calls.filter((a) => a[0] === PNG)).toHaveLength(1);
+        expect(pdf.toString('latin1')).toContain('/Subtype /Image');
+      } finally {
+        imageSpy.mockRestore();
+      }
+    });
+
+    it('sin firma no dibuja imagen de firma; corrupta no rompe el PDF', async () => {
+      const imageSpy = jest.spyOn(PDFDocument.prototype, 'image');
+      try {
+        await renderReciboPdf(data());
+        expect(
+          imageSpy.mock.calls.filter(
+            (a) => Buffer.isBuffer(a[0]) && a[0] === PNG,
+          ),
+        ).toHaveLength(0);
+      } finally {
+        imageSpy.mockRestore();
+      }
+      const pdf = await renderReciboPdf(data(), { firma: Buffer.from('x') });
+      expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+    });
+
+    it('la huella de la firma cambia el hash del recibo', () => {
+      expect(reciboPdfHash(data({ firmaHuella: 'h1' }))).not.toBe(
+        reciboPdfHash(data({ firmaHuella: 'h2' })),
+      );
+    });
+
+    it('buildReciboPdfData toma la huella de la firma', () => {
+      const d = buildReciboPdfData(
+        {
+          numero: 1,
+          fecha: '2026-12-31',
+          concepto: 'x',
+          monto: 1,
+          totalCotizacion: 1,
+          saldoPendiente: 0,
+          anuladoAt: null,
+        } as ReciboCaja,
+        {
+          metodo: 'efectivo',
+          referencia: null,
+          creadoPor: null,
+        },
+        {
+          tipo: 'cotizacion',
+          numero: 1,
+          moneda: 'COP',
+          cliente: null,
+        } as unknown as Cotizacion,
+        { mime: 'image/png', content: PNG, huella: 'h9' },
+      );
+      expect(d.firmaHuella).toBe('h9');
     });
   });
 });

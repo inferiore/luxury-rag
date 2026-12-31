@@ -8,6 +8,7 @@ import { CotizacionesService } from './cotizaciones.service';
 import { CotizacionItem } from './entities/cotizacion-item.entity';
 import { Cotizacion } from './entities/cotizacion.entity';
 import { MailModule } from '../mail/mail.module';
+import { UsuariosModule } from '../usuarios/usuarios.module';
 import { CotizacionPdfService } from './pdf/cotizacion-pdf.service';
 import { CotizacionPdfStorage } from './pdf/cotizacion-pdf.storage';
 
@@ -17,6 +18,8 @@ import { CotizacionPdfStorage } from './pdf/cotizacion-pdf.storage';
     ClientesModule,
     ProductosModule,
     MailModule,
+    // Spec 18: nombre y firma de quien elaboró la cotización, para el PDF.
+    UsuariosModule,
   ],
   controllers: [CotizacionesController],
   providers: [

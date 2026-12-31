@@ -6,7 +6,9 @@ import {
 } from '@nestjs/common';
 import { hashPassword } from './crypto.util';
 import { CreateUsuarioDto, UpdateUsuarioDto } from './dto/usuario.dto';
-import { Usuario } from './entities/usuario.entity';
+import { toUsuarioPublico, Usuario } from './entities/usuario.entity';
+import type { UsuarioPublico } from './entities/usuario.entity';
+import { FirmaUsuario, parsearFirmaDataUrl } from './firma-imagen';
 import { SesionesRepository } from './sesiones.repository';
 import { UsuariosRepository } from './usuarios.repository';
 
@@ -72,5 +74,38 @@ export class UsuariosService {
     usuario.passwordHash = await hashPassword(password);
     await this.repository.save(usuario);
     await this.sesiones.deleteByUsuario(id);
+  }
+
+  /**
+   * Spec 18: el usuario actual sube (data URL PNG/JPG) o quita (`null`) su
+   * firma para los PDF. Devuelve el usuario público actualizado.
+   */
+  async guardarFirma(
+    usuario: Usuario,
+    imagen: string | null,
+  ): Promise<UsuarioPublico> {
+    const now = new Date();
+    if (imagen === null) {
+      await this.repository.guardarFirma(usuario.id, null, now);
+      return toUsuarioPublico({
+        ...usuario,
+        firmaMime: null,
+        firmaUpdatedAt: null,
+      });
+    }
+    const firma = parsearFirmaDataUrl(imagen);
+    if ('error' in firma) throw new BadRequestException(firma.error);
+    await this.repository.guardarFirma(usuario.id, firma, now);
+    return toUsuarioPublico({
+      ...usuario,
+      firmaMime: firma.mime,
+      firmaUpdatedAt: now,
+    });
+  }
+
+  async obtenerFirma(usuarioId: string): Promise<FirmaUsuario> {
+    const firma = await this.repository.findFirma(usuarioId);
+    if (!firma) throw new NotFoundException('No tienes una firma cargada');
+    return firma;
   }
 }

@@ -1,4 +1,5 @@
 import type { UsuarioDto } from './auth-types';
+import { API_BASE_URL } from './config';
 import { apiRequest } from './http';
 
 /** POST /auth/login — el backend fija la cookie de sesión. */
@@ -51,4 +52,23 @@ export function resetPassword(token: string, password: string): Promise<void> {
     body: { token, password },
     errorLabel: 'restablecer la contraseña',
   });
+}
+
+/**
+ * PUT /usuarios/me/firma — sube (data URL PNG/JPG) o quita (`null`) la firma
+ * del usuario actual para los PDF (spec 18). Devuelve el usuario actualizado.
+ */
+export function guardarFirma(imagen: string | null): Promise<UsuarioDto> {
+  return apiRequest<UsuarioDto>('/usuarios/me/firma', {
+    method: 'PUT',
+    body: { imagen },
+    errorLabel: imagen ? 'guardar la firma' : 'quitar la firma',
+  });
+}
+
+/** URL de la imagen de la firma; `v` evita mostrar una versión en caché. */
+export function firmaUrl(user: Pick<UsuarioDto, 'tieneFirma' | 'firmaUpdatedAt'>): string | null {
+  if (!user.tieneFirma) return null;
+  const v = encodeURIComponent(user.firmaUpdatedAt ?? '');
+  return `${API_BASE_URL}/usuarios/me/firma?v=${v}`;
 }

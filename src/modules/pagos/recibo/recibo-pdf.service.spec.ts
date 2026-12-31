@@ -3,6 +3,8 @@ import type { CotizacionPdfStorage } from '../../cotizaciones/pdf/cotizacion-pdf
 import type { CotizacionPago } from '../entities/cotizacion-pago.entity';
 import type { ReciboCaja } from '../entities/recibo-caja.entity';
 import type { PagosRepository } from '../pagos.repository';
+import type { UsuariosRepository } from '../../usuarios/usuarios.repository';
+import type { Usuario } from '../../usuarios/entities/usuario.entity';
 import * as renderer from './recibo-pdf.renderer';
 import { ReciboPdfService, reciboPdfRelativePath } from './recibo-pdf.service';
 
@@ -18,6 +20,7 @@ describe('ReciboPdfService', () => {
   let repo: jest.Mocked<Pick<PagosRepository, 'saveReciboPdfRef'>>;
   let storage: jest.Mocked<Pick<CotizacionPdfStorage, 'read' | 'write'>>;
   let service: ReciboPdfService;
+  let usuarios: jest.Mocked<Pick<UsuariosRepository, 'findFirma'>>;
   const NUEVO = Buffer.from('%PDF-nuevo');
   const GUARDADO = Buffer.from('%PDF-guardado');
   const pago = {
@@ -54,9 +57,11 @@ describe('ReciboPdfService', () => {
       read: jest.fn().mockResolvedValue(GUARDADO),
       write: jest.fn().mockResolvedValue(undefined),
     };
+    usuarios = { findFirma: jest.fn().mockResolvedValue(null) };
     service = new ReciboPdfService(
       repo as unknown as PagosRepository,
       storage as unknown as CotizacionPdfStorage,
+      usuarios as unknown as UsuariosRepository,
     );
   });
 
@@ -111,5 +116,60 @@ describe('ReciboPdfService', () => {
       cot,
     );
     expect(render).toHaveBeenCalledTimes(2);
+  });
+
+  describe('firma de quien registró el pago (spec 18)', () => {
+    const FIRMA = {
+      mime: 'image/png' as const,
+      content: Buffer.from('png'),
+      huella: 'h1',
+    };
+    const conFirma = {
+      ...pago,
+      creadoPor: {
+        id: 'u1',
+        nombre: 'Eder',
+        firmaMime: 'image/png',
+      } as Usuario,
+    } as CotizacionPago;
+
+    it('carga la firma y la pasa al PDF', async () => {
+      usuarios.findFirma.mockResolvedValue(FIRMA);
+      await service.obtener(recibo(), conFirma, cot);
+      expect(usuarios.findFirma).toHaveBeenCalledWith('u1');
+      expect(render).toHaveBeenCalledWith(
+        expect.objectContaining({ elaboradoPor: 'Eder', firmaHuella: 'h1' }),
+        { firma: FIRMA.content },
+      );
+    });
+
+    it('sin firma cargada no la busca', async () => {
+      await service.obtener(recibo(), pago, cot);
+      expect(usuarios.findFirma).not.toHaveBeenCalled();
+      expect(render).toHaveBeenCalledWith(
+        expect.objectContaining({ firmaHuella: null }),
+        { firma: null },
+      );
+    });
+
+    it('cambiar la firma invalida el PDF guardado', async () => {
+      usuarios.findFirma.mockResolvedValue(FIRMA);
+      const data = renderer.buildReciboPdfData(recibo(), conFirma, cot, FIRMA);
+      const guardado = recibo({
+        pdfPath: 'q1/Recibo-003.pdf',
+        pdfHash: renderer.reciboPdfHash(data),
+      });
+      await expect(
+        service.obtener(guardado, conFirma, cot),
+      ).resolves.toMatchObject({
+        content: GUARDADO,
+      });
+      usuarios.findFirma.mockResolvedValue({ ...FIRMA, huella: 'h2' });
+      await expect(
+        service.obtener(guardado, conFirma, cot),
+      ).resolves.toMatchObject({
+        content: NUEVO,
+      });
+    });
   });
 });

@@ -14,7 +14,13 @@ describe('UsuariosService', () => {
   let repository: jest.Mocked<
     Pick<
       UsuariosRepository,
-      'findAll' | 'findById' | 'findByEmail' | 'create' | 'save'
+      | 'findAll'
+      | 'findById'
+      | 'findByEmail'
+      | 'create'
+      | 'save'
+      | 'guardarFirma'
+      | 'findFirma'
     >
   >;
   let sesiones: jest.Mocked<Pick<SesionesRepository, 'deleteByUsuario'>>;
@@ -31,6 +37,8 @@ describe('UsuariosService', () => {
         Promise.resolve({ id: 'new', ...d } as Usuario),
       ),
       save: jest.fn((u: Usuario) => Promise.resolve(u)),
+      guardarFirma: jest.fn().mockResolvedValue(undefined),
+      findFirma: jest.fn().mockResolvedValue(null),
     };
     sesiones = { deleteByUsuario: jest.fn().mockResolvedValue(undefined) };
     service = new UsuariosService(
@@ -117,5 +125,64 @@ describe('UsuariosService', () => {
       verifyPassword('clave-nueva-123', u.passwordHash),
     ).resolves.toBe(true);
     expect(sesiones.deleteByUsuario).toHaveBeenCalledWith('u2');
+  });
+
+  describe('firma (spec 18)', () => {
+    const PNG = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from('png'),
+    ]);
+    const yo = () =>
+      ({
+        ...asesor(),
+        email: 'luis@x.com',
+        passwordHash: 'secreto',
+        firmaMime: null,
+        firmaUpdatedAt: null,
+      }) as Usuario;
+
+    it('guardarFirma valida la imagen, la guarda y devuelve el usuario público', async () => {
+      const r = await service.guardarFirma(
+        yo(),
+        `data:image/png;base64,${PNG.toString('base64')}`,
+      );
+      expect(repository.guardarFirma).toHaveBeenCalledWith(
+        'u2',
+        { mime: 'image/png', content: PNG },
+        expect.any(Date),
+      );
+      expect(r.tieneFirma).toBe(true);
+      expect(r.firmaUpdatedAt).toBeInstanceOf(Date);
+      expect(r).not.toHaveProperty('passwordHash');
+    });
+
+    it('guardarFirma(null) la quita', async () => {
+      const r = await service.guardarFirma(
+        { ...yo(), firmaMime: 'image/png' },
+        null,
+      );
+      expect(repository.guardarFirma).toHaveBeenCalledWith(
+        'u2',
+        null,
+        expect.any(Date),
+      );
+      expect(r.tieneFirma).toBe(false);
+    });
+
+    it('guardarFirma rechaza imágenes inválidas sin guardar', async () => {
+      await expect(
+        service.guardarFirma(yo(), 'data:image/gif;base64,R0lGOD'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.guardarFirma).not.toHaveBeenCalled();
+    });
+
+    it('obtenerFirma devuelve la firma o 404', async () => {
+      await expect(service.obtenerFirma('u2')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      const firma = { mime: 'image/png' as const, content: PNG, huella: 'h' };
+      repository.findFirma.mockResolvedValue(firma);
+      await expect(service.obtenerFirma('u2')).resolves.toBe(firma);
+    });
   });
 });

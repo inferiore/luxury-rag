@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { decimalTransformer } from '../../../database/decimal.transformer';
 import { Cliente } from '../../clientes/entities/cliente.entity';
+import { Usuario } from '../../usuarios/entities/usuario.entity';
 import { CotizacionItem } from './cotizacion-item.entity';
 
 export const TIPOS_COTIZACION = ['cotizacion', 'itinerario'] as const;
@@ -36,6 +37,14 @@ export class Cotizacion {
   @ManyToOne(() => Cliente, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'cliente_id' })
   cliente?: Cliente;
+
+  /** Spec 18: último usuario que la guardó; su nombre y firma van al PDF. */
+  @Column({ name: 'elaborado_por', type: 'uuid', nullable: true })
+  elaboradoPorId: string | null;
+
+  @ManyToOne(() => Usuario, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'elaborado_por' })
+  elaboradoPor?: Usuario | null;
 
   @Column({ type: 'varchar', length: 3, default: 'COP' })
   moneda: string;

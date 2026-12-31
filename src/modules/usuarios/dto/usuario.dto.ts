@@ -8,6 +8,7 @@ import {
   IsString,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { MIN_PASSWORD_LENGTH } from '../crypto.util';
 import { ROLES, type Rol } from '../entities/usuario.entity';
@@ -57,4 +58,15 @@ export class UpdateUsuarioDto {
   @IsOptional()
   @IsBoolean()
   activo?: boolean;
+}
+
+/**
+ * Spec 18: `PUT /usuarios/me/firma`. `imagen` es un data URL PNG/JPG
+ * (≤ 200 KB decodificada, se valida en el servicio); `null` quita la firma.
+ */
+export class FirmaDto {
+  @ValidateIf((o: FirmaDto) => o.imagen !== null)
+  @IsString()
+  @MaxLength(300_000)
+  imagen: string | null;
 }

@@ -1,3 +1,4 @@
+import type { Usuario } from '../usuarios/entities/usuario.entity';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
@@ -62,10 +63,12 @@ describe('CotizacionesController', () => {
   it('findOne, create, update y enviar delegan', async () => {
     await controller.findOne('q1');
     expect(service.findById).toHaveBeenCalledWith('q1');
-    await controller.create(dto);
-    expect(service.create).toHaveBeenCalledWith(dto);
-    await controller.update('q1', dto);
-    expect(service.update).toHaveBeenCalledWith('q1', dto);
+    // Spec 18: el usuario actual queda como "elaborado por".
+    const usuario = { id: 'u1', nombre: 'Eder' } as Usuario;
+    await controller.create(dto, usuario);
+    expect(service.create).toHaveBeenCalledWith(dto, usuario);
+    await controller.update('q1', dto, usuario);
+    expect(service.update).toHaveBeenCalledWith('q1', dto, usuario);
     await controller.enviar('q1', { to: 'a@x.com' });
     expect(service.enviar).toHaveBeenCalledWith('q1', { to: 'a@x.com' });
   });

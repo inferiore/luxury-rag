@@ -1706,3 +1706,31 @@ button.danger-button:hover:not(:disabled) {
     margin-left: 6px;
   }
 }
+
+/* Spec 18: firma del usuario (Mi cuenta) */
+.firma-section .hint {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.firma-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.firma-preview img {
+  max-width: 300px;
+  max-height: 100px;
+  background: #fff;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  padding: 6px;
+}
+
+.firma-acciones {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

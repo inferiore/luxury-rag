@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { BoldPaymentsModule } from '../bold-payments/bold-payments.module';
 import { CotizacionesModule } from '../cotizaciones/cotizaciones.module';
 import { MailModule } from '../mail/mail.module';
+import { UsuariosModule } from '../usuarios/usuarios.module';
 import { CotizacionPago } from './entities/cotizacion-pago.entity';
 import { ReciboCaja } from './entities/recibo-caja.entity';
 import { PagosController } from './pagos.controller';
@@ -21,6 +22,8 @@ import { BoldWebhookService } from './webhook/bold-webhook.service';
     CotizacionesModule,
     BoldPaymentsModule,
     MailModule,
+    // Spec 18: firma de quien registró el pago, para el recibo.
+    UsuariosModule,
   ],
   controllers: [PagosController, BoldWebhookController],
   providers: [

@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchCall, installFetch, jsonResponse } from '../test/mocks';
-import { changePassword, forgotPassword, login, logout, me, resetPassword } from './auth';
+import {
+  changePassword,
+  firmaUrl,
+  forgotPassword,
+  guardarFirma,
+  login,
+  logout,
+  me,
+  resetPassword,
+} from './auth';
 import { API_BASE_URL } from './config';
 import { createUsuario, listUsuarios, setUsuarioPassword, updateUsuario } from './usuarios';
 
@@ -21,6 +30,30 @@ const lastCall = () => {
     body: init.body ? (JSON.parse(init.body as string) as unknown) : undefined,
   };
 };
+
+describe('api/auth — firma (spec 18)', () => {
+  it('guardarFirma envía el data URL por PUT con credenciales', async () => {
+    await expect(guardarFirma('data:image/png;base64,AA')).resolves.toEqual({ id: 'u1' });
+    expect(lastCall()).toEqual({
+      path: '/usuarios/me/firma',
+      method: 'PUT',
+      credentials: 'include',
+      body: { imagen: 'data:image/png;base64,AA' },
+    });
+  });
+
+  it('guardarFirma(null) quita la firma', async () => {
+    await guardarFirma(null);
+    expect(lastCall().body).toEqual({ imagen: null });
+  });
+
+  it('firmaUrl solo si tiene firma, versionada por fecha', () => {
+    expect(firmaUrl({ tieneFirma: false })).toBeNull();
+    expect(firmaUrl({ tieneFirma: true, firmaUpdatedAt: '2026-12-31T10:00:00Z' })).toBe(
+      `${API_BASE_URL}/usuarios/me/firma?v=2026-12-31T10%3A00%3A00Z`,
+    );
+  });
+});
 
 describe('api/auth', () => {
   it('login envía email y contraseña con credenciales', async () => {

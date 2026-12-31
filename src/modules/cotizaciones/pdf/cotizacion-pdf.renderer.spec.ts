@@ -266,4 +266,63 @@ describe('cotizacion-pdf.renderer', () => {
     // JPEG empieza con FF D8.
     expect(a.logo.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
   });
+
+  describe('firma de quien elaboró (spec 18)', () => {
+    // PNG real de 1×1 px.
+    const PNG = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+      'base64',
+    );
+    const elaborado = {
+      nombre: 'Eder Prueba',
+      firma: { mime: 'image/png' as const, content: PNG, huella: 'h1' },
+    };
+
+    it('pone el nombre en ELABORADO POR y dibuja la imagen sobre la línea', async () => {
+      const textSpy = jest.spyOn(PDFDocument.prototype, 'text');
+      const imageSpy = jest.spyOn(PDFDocument.prototype, 'image');
+      try {
+        const pdf = await renderCotizacionPdf(cotizacion(), {
+          compress: false,
+          elaborado,
+        });
+        expect(textSpy.mock.calls.map((a) => String(a[0]))).toContain(
+          'Eder Prueba',
+        );
+        const firmas = imageSpy.mock.calls.filter((a) => a[0] === PNG);
+        expect(firmas).toHaveLength(1);
+        expect(firmas[0][3]).toMatchObject({ fit: [expect.any(Number), 40] });
+        expect(pdf.toString('latin1')).toContain('/Subtype /Image');
+      } finally {
+        textSpy.mockRestore();
+        imageSpy.mockRestore();
+      }
+    });
+
+    it('sin elaborado conserva "Luxury Horizon"; una imagen corrupta no rompe el PDF', async () => {
+      expect(await textosDibujados(cotizacion())).toContain('Luxury Horizon');
+      const pdf = await renderCotizacionPdf(cotizacion(), {
+        elaborado: {
+          nombre: 'Eder',
+          firma: { ...elaborado.firma, content: Buffer.from('no-es-png') },
+        },
+      });
+      expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+    });
+
+    it('la huella cambia con el nombre o la firma', () => {
+      const base = pdfContentHash(cotizacion(), elaborado);
+      expect(pdfContentHash(cotizacion(), elaborado)).toBe(base);
+      expect(pdfContentHash(cotizacion())).not.toBe(base);
+      expect(
+        pdfContentHash(cotizacion(), {
+          ...elaborado,
+          firma: { ...elaborado.firma, huella: 'h2' },
+        }),
+      ).not.toBe(base);
+      expect(
+        pdfContentHash(cotizacion(), { ...elaborado, nombre: 'Otro' }),
+      ).not.toBe(base);
+    });
+  });
 });

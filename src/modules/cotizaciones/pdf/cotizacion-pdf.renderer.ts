@@ -1,4 +1,10 @@
 import { createHash } from 'crypto';
+import {
+  dibujarFirma,
+  ElaboradoPorPdf,
+  FIRMA_ALTO,
+  huellaElaborado,
+} from './firma-pdf';
 import PDFDocument from 'pdfkit';
 import {
   formatFecha,
@@ -35,7 +41,7 @@ import {
  * Subir PDF_TEMPLATE_VERSION cuando cambie el diseño: invalida la huella de
  * los PDFs ya guardados en disco y se regeneran en la próxima descarga.
  */
-export const PDF_TEMPLATE_VERSION = 2;
+export const PDF_TEMPLATE_VERSION = 3;
 
 export { AGENCIA, formatFechaLarga, loadPdfAssets, PDF_ASSETS_DIR };
 
@@ -83,7 +89,10 @@ export function rangoFechasViaje(items: CotizacionItem[]): string | null {
  * cotización, el cliente, el embarque/incluye de un producto o la versión de
  * la plantilla, cambia la huella y el PDF guardado deja de ser vigente.
  */
-export function pdfContentHash(cotizacion: Cotizacion): string {
+export function pdfContentHash(
+  cotizacion: Cotizacion,
+  elaborado?: ElaboradoPorPdf | null,
+): string {
   const cliente = cotizacion.cliente;
   const contenido = {
     v: PDF_TEMPLATE_VERSION,
@@ -118,6 +127,7 @@ export function pdfContentHash(cotizacion: Cotizacion): string {
       i.producto?.lugarEmbarque ?? null,
       i.producto?.metadata?.includes?.es ?? [],
     ]),
+    elaborado: huellaElaborado(elaborado),
   };
   return createHash('sha256').update(JSON.stringify(contenido)).digest('hex');
 }
@@ -125,6 +135,8 @@ export function pdfContentHash(cotizacion: Cotizacion): string {
 export interface RenderPdfOptions {
   /** false solo en pruebas, para inspeccionar el PDF como texto. */
   compress?: boolean;
+  /** Spec 18: nombre y firma de quien elaboró la cotización. */
+  elaborado?: ElaboradoPorPdf | null;
 }
 
 /** Genera el PDF de una cotización con cliente, items y productos cargados. */
@@ -155,7 +167,11 @@ export function renderCotizacionPdf(
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
     try {
-      new CotizacionPdfLayout(doc, cotizacion).draw();
+      new CotizacionPdfLayout(
+        doc,
+        cotizacion,
+        options.elaborado ?? null,
+      ).draw();
       doc.end();
     } catch (error) {
       reject(error instanceof Error ? error : new Error(String(error)));
@@ -185,6 +201,7 @@ class CotizacionPdfLayout {
   constructor(
     private readonly doc: PDFKit.PDFDocument,
     private readonly cotizacion: Cotizacion,
+    private readonly elaborado: ElaboradoPorPdf | null,
   ) {
     registerPdfFonts(doc);
     this.esItinerario = cotizacion.tipo === 'itinerario';
@@ -642,9 +659,12 @@ class CotizacionPdfLayout {
 
   private drawFirmas(): void {
     const { doc } = this;
-    const alto = 86;
+    const firma = this.elaborado?.firma?.content ?? null;
+    // Con firma se deja espacio para la imagen sobre la línea.
+    const espacio = firma ? FIRMA_ALTO + 8 : 34;
+    const alto = 52 + espacio;
     this.ensureSpace(alto);
-    this.y += 34;
+    this.y += espacio;
     const gap = 60;
     const w = (CW - gap) / 2;
     const firmas: [string, string, string][] = [
@@ -653,10 +673,15 @@ class CotizacionPdfLayout {
         this.cotizacion.cliente?.nombresApellidos ?? 'Cliente',
         'Firma del cliente',
       ],
-      ['ELABORADO POR', 'Luxury Horizon', 'Agente de Viajes · Luxury Horizon'],
+      [
+        'ELABORADO POR',
+        this.elaborado?.nombre ?? 'Luxury Horizon',
+        'Agente de Viajes · Luxury Horizon',
+      ],
     ];
     firmas.forEach(([titulo, nombre, detalle], i) => {
       const x = M + i * (w + gap);
+      if (i === 1 && firma) dibujarFirma(doc, firma, x, this.y, w);
       doc
         .moveTo(x, this.y)
         .lineTo(x + w, this.y)

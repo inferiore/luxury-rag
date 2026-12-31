@@ -5,6 +5,7 @@ import { Sesion } from './entities/sesion.entity';
 import { Usuario } from './entities/usuario.entity';
 import { ResetTokensRepository } from './reset-tokens.repository';
 import { SesionesRepository } from './sesiones.repository';
+import { FirmaController } from './firma.controller';
 import { UsuariosController } from './usuarios.controller';
 import { UsuariosRepository } from './usuarios.repository';
 import { UsuariosService } from './usuarios.service';
@@ -15,7 +16,8 @@ import { UsuariosService } from './usuarios.service';
  */
 @Module({
   imports: [TypeOrmModule.forFeature([Usuario, Sesion, PasswordResetToken])],
-  controllers: [UsuariosController],
+  // FirmaController antes: `usuarios/me/firma` no debe caer en rutas `:id`.
+  controllers: [FirmaController, UsuariosController],
   providers: [
     UsuariosService,
     UsuariosRepository,

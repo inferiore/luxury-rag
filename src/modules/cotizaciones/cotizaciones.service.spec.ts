@@ -3,7 +3,7 @@ import { ClientesService } from '../clientes/clientes.service';
 import { Producto } from '../productos/entities/producto.entity';
 import { ProductosService } from '../productos/productos.service';
 import { CotizacionesRepository } from './cotizaciones.repository';
-import { CotizacionesService } from './cotizaciones.service';
+import { conAutor, CotizacionesService } from './cotizaciones.service';
 import { UpsertCotizacionDto } from './dto/cotizacion.dto';
 import { Cotizacion } from './entities/cotizacion.entity';
 import { ResendMailer } from '../mail/resend.mailer';
@@ -260,6 +260,31 @@ describe('CotizacionesService', () => {
     });
   });
 
+  describe('create — elaborado por (spec 18)', () => {
+    it('guarda al usuario que la crea', async () => {
+      await service.create(dto(), { id: 'u7' });
+      const [header] = repository.createWithItems.mock.calls[0];
+      expect(header).toMatchObject({ elaboradoPorId: 'u7' });
+    });
+
+    it('sin usuario no toca elaborado_por', async () => {
+      await service.create(dto());
+      const [header] = repository.createWithItems.mock.calls[0];
+      expect(header).not.toHaveProperty('elaboradoPorId');
+    });
+  });
+
+  describe('conAutor', () => {
+    it('agrega elaboradoPorId solo si hay usuario', () => {
+      const h = { clienteId: 'c1' } as Parameters<typeof conAutor>[0];
+      expect(conAutor(h, { id: 'u1' })).toEqual({
+        clienteId: 'c1',
+        elaboradoPorId: 'u1',
+      });
+      expect(conAutor(h)).toBe(h);
+    });
+  });
+
   describe('update', () => {
     it('conserva la fecha de emisión original si no se envía', async () => {
       repository.findById.mockResolvedValue(
@@ -269,6 +294,12 @@ describe('CotizacionesService', () => {
       const [id, header] = repository.replaceWithItems.mock.calls[0];
       expect(id).toBe('q1');
       expect(header.fechaEmision).toBe('2026-12-01');
+    });
+
+    it('guarda quién la editó como "elaborado por" (spec 18)', async () => {
+      await service.update('q1', dto(), { id: 'u7' });
+      const [, header] = repository.replaceWithItems.mock.calls[0];
+      expect(header).toMatchObject({ elaboradoPorId: 'u7' });
     });
 
     it('lanza 404 si la cotización no existe', async () => {

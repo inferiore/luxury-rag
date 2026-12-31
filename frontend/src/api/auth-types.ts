@@ -10,6 +10,9 @@ export interface UsuarioDto {
   rol: Rol;
   activo: boolean;
   ultimoLoginAt: string | null;
+  /** Spec 18: tiene firma cargada para los PDF (la imagen se pide aparte). */
+  tieneFirma?: boolean;
+  firmaUpdatedAt?: string | null;
   createdAt: string;
 }
 
