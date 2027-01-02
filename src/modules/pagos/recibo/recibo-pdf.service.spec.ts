@@ -118,6 +118,48 @@ describe('ReciboPdfService', () => {
     expect(render).toHaveBeenCalledTimes(2);
   });
 
+  it('regenera si cambian los tours de la cotización y se los pasa al PDF', async () => {
+    const conItems = (horaInicio: string) =>
+      ({
+        ...cot,
+        items: [
+          {
+            orden: 0,
+            nombre: 'City Tour',
+            fechaServicio: '2027-01-10',
+            horaInicio,
+            horaFin: null,
+            cantidad: 2,
+            producto: null,
+          },
+        ],
+      }) as unknown as Cotizacion;
+    const guardado = recibo({
+      pdfPath: 'q1/Recibo-003.pdf',
+      pdfHash: renderer.reciboPdfHash(
+        renderer.buildReciboPdfData(recibo(), pago, conItems('08:00')),
+      ),
+    });
+    await expect(
+      service.obtener(guardado, pago, conItems('08:00')),
+    ).resolves.toMatchObject({ content: GUARDADO });
+    expect(render).not.toHaveBeenCalled();
+    await expect(
+      service.obtener(guardado, pago, conItems('13:00')),
+    ).resolves.toMatchObject({ content: NUEVO });
+    expect(render).toHaveBeenCalledWith(
+      expect.objectContaining({
+        servicios: [
+          expect.objectContaining({
+            nombre: 'City Tour',
+            horario: 'desde 13:00',
+          }),
+        ],
+      }),
+      { firma: null },
+    );
+  });
+
   describe('firma de quien registró el pago (spec 18)', () => {
     const FIRMA = {
       mime: 'image/png' as const,

@@ -116,6 +116,29 @@ tras "Verificar pago". Los pagos **manuales** siguen sin envío automático.
   (concepto, fecha, referencia, valor); totales (valor total, pagado
   anteriormente, TOTAL PAGADO, saldo pendiente); píldoras de método de pago;
   firmas (cliente / quien registró el pago) y pie "válido como comprobante".
+- **Anexo "Servicios / Itinerario"** (2027-01-01, `RECIBO_TEMPLATE_VERSION` = 3):
+  desde la página 2, con encabezado compacto ("RECIBO DE CAJA N° 012 ·
+  continuación", más "· ANULADO" si aplica) y la línea "Anexo al recibo de caja
+  N.º 012 · Itinerario N.º 007". Tabla con **fecha y horario** de la línea
+  ("dom, 10 ene 2027  8:00–12:00", "desde 7:30"; "Sin fecha" si no tiene),
+  **tour** (nombre y, si el producto lo tiene, "Embarque: …") y **cantidad**.
+  **Sin precios unitarios ni subtotales**: el recibo es de un pago, no una
+  factura; concepto y bloque de valores no cambian. Orden: fecha (sin fecha al
+  final), hora de inicio y orden de la cotización (`serviciosRecibo`, sobre
+  `ordenarItems`). Ninguna fila se corta: si no cabe, sigue en otra página con
+  el encabezado de la tabla repetido; con más de una página el pie numera
+  "Página N de M". Sin líneas en la cotización no se agrega el anexo. Los
+  recibos anulados también lo llevan.
+  - *Por qué en la página 2*: con la página 1 llena (cliente, valor en letras,
+    detalle, totales, método y firmas) no cabía ni una fila sin mover las
+    firmas a otra página; así la página 1 sigue siendo el recibo completo y
+    firmado de siempre.
+  - *Decisión de datos*: los **montos** del recibo son la foto del momento de
+    emisión (`total_cotizacion`, `saldo_pendiente`, `monto`), pero los **tours
+    se leen de la cotización actual** (líneas con su producto). Si se edita el
+    itinerario (fechas, horarios, tours), el anexo del recibo lo refleja: las
+    líneas entran en la huella y el PDF se regenera en la próxima
+    descarga/envío.
 - Almacenamiento: mismo `PDF_STORAGE_DIR` y volumen que las cotizaciones,
   `<cotizacionId>/Recibo-012.pdf`. Huella sha256 de todo lo dibujado +
   `RECIBO_TEMPLATE_VERSION`: si cambia (p. ej. se anula, cambia el cliente)
@@ -143,8 +166,9 @@ Unitarias con todo mockeado: `numeroALetras`, cálculos de saldo y
 validaciones, mapeo de estados Bold, servicio (crear enlace, verificar
 pagado/pendiente/vencido e idempotencia, pago manual, anulación, envío),
 repositorio (numeración con reintento, recibo único por pago), controlador
-(anular solo admin), renderer (`%PDF`, textos clave, anulado), servicio de PDF
-(reutiliza/regenera), plantilla de email, DTOs, migración; frontend: API,
+(anular solo admin), renderer (`%PDF`, textos clave, anulado; anexo de
+servicios: orden, horarios, sin fecha, paginación sin cortar filas, huella),
+servicio de PDF (reutiliza/regenera, también si cambian los tours), plantilla de email, DTOs, migración; frontend: API,
 `lib/pagos` y descargas con `fetch` mockeado. La migración se verificó contra
 SQLite (sql.js): FKs, únicos, cascada, SET NULL y `down`.
 

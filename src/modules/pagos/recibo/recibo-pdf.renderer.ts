@@ -1,10 +1,13 @@
 import { createHash } from 'crypto';
 import PDFDocument from 'pdfkit';
 import {
+  formatFecha,
   formatMoney,
   formatNumero,
 } from '../../cotizaciones/cotizacion-email.template';
 import type { Cotizacion } from '../../cotizaciones/entities/cotizacion.entity';
+import type { CotizacionItem } from '../../cotizaciones/entities/cotizacion-item.entity';
+import { textoHorario } from '../../productos/horario';
 import {
   AGENCIA,
   CW,
@@ -34,12 +37,25 @@ import type { FirmaUsuario } from '../../usuarios/firma-imagen';
  * website/recibo-pago.html (repo del sitio) con la misma paleta, fuentes y
  * encabezado que el PDF de cotizaciones: sello PAGADO (o ANULADO), datos
  * del cliente, "recibimos de … la suma de" en letras, detalle, totales con
- * saldo pendiente, método de pago, firmas y pie.
+ * saldo pendiente, método de pago, firmas y pie. Desde la página 2, anexo
+ * "Servicios / Itinerario" con los tours de la cotización (sin precios),
+ * paginado sin cortar filas (mismo criterio que el PDF de cotización).
  *
  * Subir RECIBO_TEMPLATE_VERSION cuando cambie el diseño: invalida la huella
  * de los PDFs guardados y se regeneran en la próxima descarga.
  */
-export const RECIBO_TEMPLATE_VERSION = 2;
+export const RECIBO_TEMPLATE_VERSION = 3;
+
+/** Una línea de la sección "Servicios / Itinerario" (sin precios: el recibo no es factura). */
+export interface ServicioRecibo {
+  /** 'YYYY-MM-DD' o null. */
+  fecha: string | null;
+  /** '8:00–12:00', 'desde 7:30' o null. */
+  horario: string | null;
+  nombre: string;
+  cantidad: number;
+  embarque: string | null;
+}
 
 /** Todo lo que se dibuja en el recibo (y nada más: es la base de la huella). */
 export interface ReciboPdfData {
@@ -65,6 +81,35 @@ export interface ReciboPdfData {
   elaboradoPor: string | null;
   /** Spec 18: huella de la firma de quien registró el pago (la imagen va en las opciones). */
   firmaHuella: string | null;
+  /**
+   * Tours de la cotización ordenados por fecha y hora. A diferencia de los
+   * montos (foto del momento de emisión), se leen de la cotización actual.
+   */
+  servicios: ServicioRecibo[];
+}
+
+/**
+ * Líneas de la cotización para el recibo: por fecha (sin fecha al final),
+ * luego por hora de inicio y luego por el orden de la cotización: el orden de
+ * `ordenarItems` (fecha, orden) más la hora, igual que los eventos del .ics.
+ */
+export function serviciosRecibo(items: CotizacionItem[]): ServicioRecibo[] {
+  return [...items]
+    .sort(
+      (a, b) =>
+        (a.fechaServicio ?? '9999-99-99').localeCompare(
+          b.fechaServicio ?? '9999-99-99',
+        ) ||
+        (a.horaInicio ?? '').localeCompare(b.horaInicio ?? '') ||
+        a.orden - b.orden,
+    )
+    .map((item) => ({
+      fecha: item.fechaServicio ?? null,
+      horario: textoHorario(item.horaInicio, item.horaFin),
+      nombre: item.nombre,
+      cantidad: item.cantidad,
+      embarque: item.producto?.lugarEmbarque ?? null,
+    }));
 }
 
 export function buildReciboPdfData(
@@ -99,6 +144,7 @@ export function buildReciboPdfData(
       : null,
     elaboradoPor: pago.creadoPor?.nombre ?? null,
     firmaHuella: firma?.huella ?? null,
+    servicios: serviciosRecibo(cotizacion.items ?? []),
   };
 }
 
@@ -169,6 +215,18 @@ const COLS = [
 const PAD_X = 10;
 const PAD_Y = 10;
 
+/** Columnas de "Servicios / Itinerario" (sin valores: el recibo no es factura). */
+const SERV_COLS = [
+  { label: 'Fecha y horario', width: 150, align: 'left' },
+  { label: 'Tour / Servicio', width: 0, align: 'left' },
+  { label: 'Cant.', width: 46, align: 'center' },
+] as const;
+const SERV_PAD_X = 8;
+const SERV_PAD_Y = 5;
+const SERV_HEAD_H = 18;
+/** Límite inferior del contenido: debajo va el pie de página. */
+const CONTENT_BOTTOM = PAGE_H - 72;
+
 class ReciboPdfLayout {
   private y = M;
 
@@ -194,7 +252,8 @@ class ReciboPdfLayout {
     this.drawMetodo();
     this.drawAnulado();
     this.drawFirmas();
-    this.drawFooter();
+    this.drawServicios();
+    this.drawFooters();
   }
 
   private font(name: FontName, size: number, color: string): void {
@@ -211,6 +270,34 @@ class ReciboPdfLayout {
       characterSpacing: 1.8,
     });
     this.y += 14;
+  }
+
+  /** Pasa de página si no cabe `height`; devuelve true si agregó una. */
+  private ensureSpace(height: number): boolean {
+    if (this.y + height <= CONTENT_BOTTOM) return false;
+    this.doc.addPage();
+    this.drawCompactHeader();
+    return true;
+  }
+
+  /** Banda reducida para las páginas siguientes (como en el PDF de cotización). */
+  private drawCompactHeader(): void {
+    const { doc } = this;
+    const bandH = 40;
+    doc.rect(0, 0, PAGE_W, bandH).fill(C.midnight);
+    doc.rect(0, bandH, PAGE_W, 2).fill(C.golden);
+    this.font('titulo', 13, C.golden);
+    textLine(doc, AGENCIA.nombre, M, 13, { characterSpacing: 2 });
+    this.font('negrita', 8, C.white);
+    const anulado = this.data.anulado ? '  ·  ANULADO' : '';
+    textLine(
+      doc,
+      `RECIBO DE CAJA N° ${formatNumero(this.data.numero)}  ·  continuación${anulado}`,
+      M,
+      16,
+      { width: CW, align: 'right' },
+    );
+    this.y = bandH + 2 + 20;
   }
 
   /** Sello girado como en el recibo del sitio: PAGADO (verde) o ANULADO (rojo). */
@@ -453,6 +540,121 @@ class ReciboPdfLayout {
     this.y += h + 10;
   }
 
+  /** Ancho útil de cada columna de servicios y su x inicial. */
+  private servCols(): { x: number[]; w: number[] } {
+    const fijo = SERV_COLS.reduce((s, c) => s + c.width, 0);
+    const w = SERV_COLS.map((c) => (c.width === 0 ? CW - fijo : c.width));
+    const x: number[] = [];
+    w.reduce((acc, ancho) => {
+      x.push(acc);
+      return acc + ancho;
+    }, M);
+    return { x, w };
+  }
+
+  private drawServiciosHeader(): void {
+    const { doc } = this;
+    const { x, w } = this.servCols();
+    doc.rect(M, this.y, CW, SERV_HEAD_H).fill(C.midnight);
+    this.font('negrita', 6.4, C.golden);
+    SERV_COLS.forEach((col, i) => {
+      textLine(doc, col.label.toUpperCase(), x[i] + SERV_PAD_X, this.y + 6, {
+        width: w[i] - SERV_PAD_X * 2,
+        align: col.align,
+        characterSpacing: 1.1,
+      });
+    });
+    this.y += SERV_HEAD_H;
+  }
+
+  /** Alto de una fila: nombre (puede partirse) + embarque opcional. */
+  private servicioRowHeight(s: ServicioRecibo): number {
+    const { doc } = this;
+    const nombreW = this.servCols().w[1] - SERV_PAD_X * 2;
+    this.font('medio', 8.4, C.midnight);
+    let h = doc.heightOfString(s.nombre, { width: nombreW });
+    if (s.embarque) {
+      this.font('texto', 7.2, C.body);
+      h +=
+        1 + doc.heightOfString(`Embarque: ${s.embarque}`, { width: nombreW });
+    }
+    return Math.max(h, 10) + SERV_PAD_Y * 2;
+  }
+
+  private drawServicioRow(s: ServicioRecibo, h: number, last: boolean): void {
+    const { doc } = this;
+    const { x, w } = this.servCols();
+    const top = this.y + SERV_PAD_Y;
+    const nombreW = w[1] - SERV_PAD_X * 2;
+
+    // Fecha y horario en una sola línea: "dom, 10 ene 2027  8:00–12:00".
+    const fecha = formatFecha(s.fecha) || 'Sin fecha';
+    this.font('texto', 7.6, s.fecha ? C.body : C.label);
+    textLine(doc, fecha, x[0] + SERV_PAD_X, top + 1);
+    if (s.horario) {
+      const fx = x[0] + SERV_PAD_X + doc.widthOfString(fecha) + 6;
+      this.font('medio', 7.6, C.golden);
+      textLine(doc, s.horario, fx, top + 1);
+    }
+
+    this.font('medio', 8.4, C.midnight);
+    doc.text(s.nombre, x[1] + SERV_PAD_X, top, { width: nombreW });
+    if (s.embarque) {
+      const sy = doc.y + 1;
+      this.font('negrita', 7.2, C.body);
+      doc.text('Embarque: ', x[1] + SERV_PAD_X, sy, {
+        width: nombreW,
+        continued: true,
+      });
+      this.font('texto', 7.2, C.body);
+      doc.text(s.embarque);
+    }
+
+    this.font('texto', 8.4, C.body);
+    textLine(doc, String(s.cantidad), x[2] + SERV_PAD_X, top + 0.5, {
+      width: w[2] - SERV_PAD_X * 2,
+      align: 'center',
+    });
+
+    this.y += h;
+    doc
+      .moveTo(M, this.y)
+      .lineTo(M + CW, this.y)
+      .lineWidth(last ? 0.8 : 0.6)
+      .strokeColor(last ? C.border : C.rowBorder)
+      .stroke();
+  }
+
+  /**
+   * Anexo "Servicios / Itinerario" desde la página 2: la página 1 queda como
+   * el recibo de siempre (completo y firmado) y los tours de la cotización
+   * (fecha, horario, nombre, cantidad y embarque, sin precios) van después.
+   * Nunca corta una fila: si no cabe, sigue en otra página con el encabezado
+   * de la tabla repetido. Sin líneas no se agrega la página.
+   */
+  private drawServicios(): void {
+    const servicios = this.data.servicios ?? [];
+    if (!servicios.length) return;
+    const { doc } = this;
+    doc.addPage();
+    this.drawCompactHeader();
+    this.sectionTitle('Servicios / Itinerario');
+    this.font('texto', 8, C.muted);
+    textLine(
+      doc,
+      `Anexo al recibo de caja N.º ${formatNumero(this.data.numero)} · ${this.data.documento}`,
+      M,
+      this.y - 2,
+    );
+    this.y += 16;
+    this.drawServiciosHeader();
+    servicios.forEach((s, i) => {
+      const h = this.servicioRowHeight(s);
+      if (this.ensureSpace(h)) this.drawServiciosHeader();
+      this.drawServicioRow(s, h, i === servicios.length - 1);
+    });
+  }
+
   private drawFirmas(): void {
     const { doc } = this;
     // Las firmas van al pie del contenido, como en el recibo del sitio.
@@ -498,6 +700,22 @@ class ReciboPdfLayout {
       this.font('texto', 7.2, C.golden);
       textLine(doc, detalle, x, this.y + 32, { width: w, align: 'center' });
     });
+  }
+
+  private drawFooters(): void {
+    const { doc } = this;
+    const range = doc.bufferedPageRange();
+    for (let i = 0; i < range.count; i++) {
+      doc.switchToPage(range.start + i);
+      this.drawFooter();
+      if (range.count > 1) {
+        this.font('texto', 6.6, '#aaaaaa');
+        textLine(doc, `Página ${i + 1} de ${range.count}`, M, PAGE_H - 20, {
+          width: CW,
+          align: 'right',
+        });
+      }
+    }
   }
 
   private drawFooter(): void {
