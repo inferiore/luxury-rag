@@ -14,6 +14,8 @@ import { PasswordResetToken } from '../modules/usuarios/entities/password-reset-
 import { CotizacionPago } from '../modules/pagos/entities/cotizacion-pago.entity';
 import { ReciboCaja } from '../modules/pagos/entities/recibo-caja.entity';
 import { BoldWebhookEvento } from '../modules/pagos/webhook/bold-webhook-evento.entity';
+import { Proveedor } from '../modules/proveedores/entities/proveedor.entity';
+import { ProveedorMovimiento } from '../modules/proveedores/entities/proveedor-movimiento.entity';
 
 export const buildTypeOrmOptions = (
   configService: ConfigService,
@@ -47,6 +49,8 @@ export const buildTypeOrmOptions = (
     CotizacionPago,
     ReciboCaja,
     BoldWebhookEvento,
+    Proveedor,
+    ProveedorMovimiento,
   ],
   // gen_random_uuid() (pgcrypto, ya habilitada en InitialSchema) en vez de
   // uuid_generate_v4() para las columnas uuid generadas por TypeORM.

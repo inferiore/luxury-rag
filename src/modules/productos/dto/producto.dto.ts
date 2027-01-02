@@ -11,6 +11,7 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -234,6 +235,12 @@ export class CreateProductoDto {
   @Matches(HORA_REGEX, { message: `horaFin ${HORA_MESSAGE}` })
   horaFin?: string | null;
 
+  /** Spec 19: operador fijo del tour; `null` o `""` = sin operador. */
+  @Transform(emptyToNull)
+  @IsOptional()
+  @IsUUID('all', { message: 'proveedorId debe ser un UUID' })
+  proveedorId?: string | null;
+
   @IsOptional()
   @IsBoolean()
   activo?: boolean;
@@ -314,6 +321,12 @@ export class UpdateProductoDto {
   @IsOptional()
   @Matches(HORA_REGEX, { message: `horaFin ${HORA_MESSAGE}` })
   horaFin?: string | null;
+
+  /** Spec 19: operador fijo del tour; `null` o `""` = sin operador. */
+  @Transform(emptyToNull)
+  @IsOptional()
+  @IsUUID('all', { message: 'proveedorId debe ser un UUID' })
+  proveedorId?: string | null;
 
   @IsOptional()
   @IsBoolean()

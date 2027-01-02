@@ -21,6 +21,14 @@ export interface LineaDraft {
   horaFin: string;
   cantidad: number;
   precioUnitario: number;
+  /** Spec 19 (internos): operador copiado del tour y editable. */
+  proveedorId: string | null;
+  /** Neto por unidad copiado del tour; null = "sin neto". */
+  netoUnitario: number | null;
+  /** Lo que cobra el operador en destino; null = caso A (el neto). */
+  cobroOperador: number | null;
+  /** Servicio no realizado: sale del estado de cuenta del operador. */
+  cancelado: boolean;
 }
 
 /** "HH:MM" 24 h, igual que el backend. */
@@ -100,7 +108,88 @@ export function lineaDesdeProducto(producto: ProductoDto, fechaServicio = ''): L
     horaFin: producto.horaFin ?? '',
     cantidad: 1,
     precioUnitario: producto.precioPublico,
+    proveedorId: producto.proveedorId ?? null,
+    netoUnitario: producto.neto ?? null,
+    cobroOperador: null,
+    cancelado: false,
   };
+}
+
+// ---- Operador, neto y ganancia por línea (spec 19) ----
+
+type LineaOperador = Pick<LineaDraft, 'cantidad' | 'netoUnitario' | 'cobroOperador'>;
+
+/** neto × cantidad; null si la línea no tiene neto. */
+export function netoTotalLinea(linea: Pick<LineaDraft, 'cantidad' | 'netoUnitario'>): number | null {
+  return linea.netoUnitario === null ? null : round2(linea.netoUnitario * linea.cantidad);
+}
+
+/** Cobro del operador en destino: el registrado o, si no hay, el neto (caso A). */
+export function cobroOperadorEfectivo(linea: LineaOperador): number {
+  return linea.cobroOperador ?? netoTotalLinea(linea) ?? 0;
+}
+
+/**
+ * Saldo con el operador por la línea = neto total − cobro del operador (sin
+ * neto cuenta como 0, igual que el backend). > 0 la agencia le debe; < 0 el
+ * operador le debe.
+ */
+export function saldoOperadorLinea(linea: LineaOperador): number {
+  return round2((netoTotalLinea(linea) ?? 0) - cobroOperadorEfectivo(linea));
+}
+
+/** Ganancia de la línea = (precio − neto) × cantidad; null si no tiene neto. */
+export function gananciaLinea(
+  linea: Pick<LineaDraft, 'cantidad' | 'precioUnitario' | 'netoUnitario'>,
+): number | null {
+  const neto = netoTotalLinea(linea);
+  return neto === null ? null : round2(lineaSubtotal(linea) - neto);
+}
+
+/**
+ * Ganancia total de la cotización: Σ ganancia de las líneas no canceladas con
+ * neto, menos el descuento (el descuento sale de la ganancia: el neto del
+ * operador no cambia). Las líneas "sin neto" no suman y se cuentan aparte.
+ */
+export function gananciaTotal(
+  lineas: Pick<LineaDraft, 'cantidad' | 'precioUnitario' | 'netoUnitario' | 'cancelado'>[],
+  descuento: number,
+): { ganancia: number; sinNeto: number; canceladas: number } {
+  const vigentes = lineas.filter((l) => !l.cancelado);
+  const bruta = vigentes.reduce((acc, l) => acc + (gananciaLinea(l) ?? 0), 0);
+  const subtotal = vigentes.reduce((acc, l) => acc + lineaSubtotal(l), 0);
+  const descuentoAplicado = Math.min(Math.max(descuento, 0), subtotal);
+  return {
+    ganancia: round2(bruta - descuentoAplicado),
+    sinNeto: vigentes.filter((l) => l.netoUnitario === null).length,
+    canceladas: lineas.length - vigentes.length,
+  };
+}
+
+export type AtajoCobro = 'A' | 'B' | 'C';
+
+/**
+ * Atajos del cobro del operador: A = cobra el neto, B = cobra todo (subtotal
+ * de la línea), C = la agencia cobró todo (0).
+ */
+export function cobroSegunAtajo(
+  atajo: AtajoCobro,
+  linea: Pick<LineaDraft, 'cantidad' | 'precioUnitario' | 'netoUnitario'>,
+): number {
+  if (atajo === 'A') return netoTotalLinea(linea) ?? 0;
+  if (atajo === 'B') return lineaSubtotal(linea);
+  return 0;
+}
+
+/** Qué atajo corresponde al cobro actual (null = monto libre). Sin cobro = A. */
+export function atajoActual(
+  linea: Pick<LineaDraft, 'cantidad' | 'precioUnitario' | 'netoUnitario' | 'cobroOperador'>,
+): AtajoCobro | null {
+  const cobro = cobroOperadorEfectivo(linea);
+  if (linea.cobroOperador === null || cobro === (netoTotalLinea(linea) ?? 0)) return 'A';
+  if (cobro === lineaSubtotal(linea)) return 'B';
+  if (cobro === 0) return 'C';
+  return null;
 }
 
 /** Errores del horario de una línea: formato HH:MM y fin posterior al inicio. */
@@ -150,6 +239,10 @@ export function validarDraft(draft: CotizacionDraft): string[] {
     if (!Number.isInteger(l.cantidad) || l.cantidad < 1)
       errores.push(`La línea ${n} debe tener una cantidad entera mayor a 0.`);
     if (!(l.precioUnitario >= 0)) errores.push(`La línea ${n} tiene un precio inválido.`);
+    if (l.netoUnitario !== null && !(l.netoUnitario >= 0))
+      errores.push(`La línea ${n} tiene un neto inválido.`);
+    if (l.cobroOperador !== null && !(l.cobroOperador >= 0))
+      errores.push(`La línea ${n} tiene un cobro del operador inválido.`);
     errores.push(...validarHorarioLinea(l, n));
   });
   if (draft.descuento < 0) errores.push('El descuento no puede ser negativo.');
@@ -173,6 +266,10 @@ export function toUpsertPayload(draft: CotizacionDraft): UpsertCotizacionPayload
       horaFin: l.horaFin.trim() || null,
       cantidad: l.cantidad,
       precioUnitario: l.precioUnitario,
+      proveedorId: l.proveedorId,
+      netoUnitario: l.netoUnitario,
+      cobroOperador: l.cobroOperador,
+      cancelado: l.cancelado,
     })),
   };
 }
@@ -197,6 +294,10 @@ export function firmaDraft(draft: CotizacionDraft): string {
       l.horaFin.trim(),
       l.cantidad,
       l.precioUnitario,
+      l.proveedorId,
+      l.netoUnitario,
+      l.cobroOperador,
+      l.cancelado,
     ]),
   });
 }
@@ -234,6 +335,10 @@ export function draftDesdeCotizacion(cotizacion: CotizacionDto): CotizacionDraft
         horaFin: item.horaFin ?? '',
         cantidad: item.cantidad,
         precioUnitario: item.precioUnitario,
+        proveedorId: item.proveedorId ?? null,
+        netoUnitario: item.netoUnitario ?? null,
+        cobroOperador: item.cobroOperador ?? null,
+        cancelado: item.cancelado ?? false,
       })),
   };
 }

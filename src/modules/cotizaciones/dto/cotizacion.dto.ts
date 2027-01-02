@@ -23,6 +23,8 @@ import {
   type TipoCotizacion,
 } from '../entities/cotizacion.entity';
 
+/** Tope de decimal(14,2). */
+const MONTO_MAX = 999_999_999_999;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_DATE_MESSAGE = 'debe tener formato YYYY-MM-DD';
 const emptyToNull = ({ value }: { value: unknown }) =>
@@ -73,6 +75,34 @@ export class CotizacionItemDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   precioUnitario: number;
+
+  /**
+   * Spec 19 (datos internos, nunca van al cliente). Operador de la línea: si
+   * no se envía (undefined) se copia del tour; `null` = sin operador.
+   */
+  @Transform(emptyToNull)
+  @IsOptional()
+  @IsUUID('all', { message: 'proveedorId debe ser un UUID' })
+  proveedorId?: string | null;
+
+  /** Neto por unidad: si no se envía se copia del tour; `null` = sin neto. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(MONTO_MAX)
+  netoUnitario?: number | null;
+
+  /** Lo que el operador cobra en destino por la línea; `null` = el neto (caso A). */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(MONTO_MAX)
+  cobroOperador?: number | null;
+
+  /** Servicio que no se realizó: sale del estado de cuenta del operador. */
+  @IsOptional()
+  @IsBoolean()
+  cancelado?: boolean;
 }
 
 export class UpsertCotizacionDto {

@@ -1734,3 +1734,284 @@ button.danger-button:hover:not(:disabled) {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* ---------- Proveedores y cuentas con operadores (spec 19) ---------- */
+
+/* Datos internos del operador bajo cada línea de la cotización */
+.lineas-table tr.linea-operador-row td {
+  padding-top: 0;
+  border-top: none;
+}
+
+/* Fija el bloque al ancho visible aunque la tabla se desplace en móvil */
+.linea-operador {
+  position: sticky;
+  left: 0;
+  max-width: min(100%, calc(100vw - 72px));
+  display: grid;
+  grid-template-columns: minmax(160px, 1.2fr) 120px minmax(220px, 2fr) minmax(170px, 1.2fr);
+  gap: 8px 12px;
+  align-items: start;
+  padding: 8px 10px;
+  background: var(--info-bg);
+  border: 1px dashed var(--info-border);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.linea-operador .field-label {
+  font-size: 12px;
+  min-width: 0;
+}
+
+.linea-operador select,
+.linea-operador input[type='number'] {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.linea-atajos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.chip {
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.chip:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.chip.chip-activo {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.linea-resultados {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.linea-resultados .checkbox-label {
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+.linea-saldo-operador {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.texto-negativo {
+  color: var(--error-text);
+}
+
+tr.linea-cancelada > td:not(.col-actions) input,
+tr.linea-cancelada > td.col-money {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.totales .ganancia-row {
+  font-size: 14px;
+  color: var(--success-text);
+  font-weight: 600;
+}
+
+.totales .ganancia-row small {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.totales .ganancia-nota {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+/* Saldos: "Le debes" (por pagar) y "Te debe" (por cobrar) */
+.saldo-por-pagar {
+  border-color: var(--error-border) !important;
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.saldo-por-cobrar {
+  border-color: var(--success-border) !important;
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.saldo-texto {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.saldo-texto.saldo-al-dia {
+  color: var(--text-muted);
+}
+
+.proveedores-totales {
+  grid-template-columns: 1fr 1fr;
+}
+
+.proveedores-filtros {
+  grid-template-columns: 2fr 1fr;
+}
+
+.proveedores-table .col-money {
+  text-align: right;
+}
+
+.proveedores-table .badge {
+  margin-left: 6px;
+}
+
+.proveedor-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px 16px;
+  margin: 8px 0 16px;
+}
+
+.proveedor-datos dt {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.proveedor-datos dd {
+  margin: 0;
+  font-size: 14px;
+  word-break: break-word;
+}
+
+.estado-cuenta-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  margin-bottom: 8px;
+}
+
+.estado-cuenta-table {
+  min-width: 620px;
+}
+
+.estado-cuenta-table td {
+  vertical-align: top;
+}
+
+.estado-cuenta-table .col-money {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.estado-cuenta-table .badge {
+  margin-left: 6px;
+}
+
+.estado-cuenta-table .fila-anulada td {
+  opacity: 0.55;
+}
+
+.estado-cuenta-table .fila-saldo-inicial td {
+  background: var(--info-bg);
+  font-style: italic;
+}
+
+.proveedor-pagos-botones {
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .linea-operador {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .linea-operador .linea-cobro,
+  .linea-operador .linea-resultados {
+    grid-column: span 2;
+  }
+
+  .proveedores-filtros {
+    grid-template-columns: 1fr;
+  }
+
+  .proveedores-filtros .field-label:first-child {
+    grid-column: auto;
+  }
+
+  .proveedores-totales {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .estado-cuenta-resumen {
+    grid-template-columns: 1fr;
+  }
+
+  /* Estado de cuenta como tarjetas en móvil */
+  .estado-cuenta-table {
+    min-width: 0;
+  }
+
+  .estado-cuenta-table thead {
+    display: none;
+  }
+
+  .estado-cuenta-table,
+  .estado-cuenta-table tbody,
+  .estado-cuenta-table tr,
+  .estado-cuenta-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .estado-cuenta-table tr {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 10px;
+    padding: 6px 4px;
+  }
+
+  .estado-cuenta-table td {
+    border-bottom: none;
+    padding: 4px 10px;
+  }
+
+  .estado-cuenta-table td[data-label] {
+    display: grid;
+    grid-template-columns: 100px 1fr;
+    gap: 8px;
+    text-align: left;
+  }
+
+  .estado-cuenta-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .estado-cuenta-table td.col-money {
+    white-space: normal;
+  }
+}

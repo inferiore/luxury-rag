@@ -69,4 +69,37 @@ export class CotizacionItem {
     transformer: decimalTransformer,
   })
   subtotal: number;
+
+  /**
+   * Spec 19 (datos internos: nunca van al PDF, recibo, email ni .ics).
+   * Operador que ejecuta el servicio: se copia del tour y es editable.
+   */
+  @Column({ name: 'proveedor_id', type: 'uuid', nullable: true })
+  proveedorId: string | null;
+
+  /** Neto por unidad que cobra el operador; se copia del tour. NULL = "sin neto". */
+  @Column({
+    name: 'neto_unitario',
+    type: 'decimal',
+    precision: 14,
+    scale: 2,
+    nullable: true,
+    transformer: decimalTransformer,
+  })
+  netoUnitario: number | null;
+
+  /** Lo que el operador cobra directamente al cliente. NULL = caso A (el neto). */
+  @Column({
+    name: 'cobro_operador',
+    type: 'decimal',
+    precision: 14,
+    scale: 2,
+    nullable: true,
+    transformer: decimalTransformer,
+  })
+  cobroOperador: number | null;
+
+  /** Servicio que no se realizó: sale del estado de cuenta del operador. */
+  @Column({ type: 'boolean', default: false })
+  cancelado: boolean;
 }

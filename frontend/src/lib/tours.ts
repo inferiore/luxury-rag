@@ -19,6 +19,8 @@ export interface TourForm {
   descripcion: string;
   horaInicio: string;
   horaFin: string;
+  /** Spec 19: operador fijo del tour ('' = sin operador). */
+  proveedorId: string;
   activo: boolean;
   precioPublico: string;
   neto: string;
@@ -85,6 +87,7 @@ export function tourFormInicial(producto?: ProductoDto | null): TourForm {
     descripcion: producto?.descripcion ?? '',
     horaInicio: producto?.horaInicio ?? '',
     horaFin: producto?.horaFin ?? '',
+    proveedorId: producto?.proveedorId ?? '',
     activo: producto?.activo ?? true,
     precioPublico: montoTexto(producto?.precioPublico),
     neto: montoTexto(producto?.neto),
@@ -202,6 +205,7 @@ export function tourPayload(form: TourForm): UpdateProductoPayload & {
     descripcion: textoONull(form.descripcion),
     horaInicio: textoONull(form.horaInicio),
     horaFin: textoONull(form.horaFin),
+    proveedorId: form.proveedorId || null,
     activo: form.activo,
     precioPublico: parseMonto(form.precioPublico) ?? 0,
     neto: parseMonto(form.neto),

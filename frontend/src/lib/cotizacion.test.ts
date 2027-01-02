@@ -8,6 +8,13 @@ import {
   firmaDraft,
   formatMoney,
   formatNumero,
+  atajoActual,
+  cobroOperadorEfectivo,
+  cobroSegunAtajo,
+  gananciaLinea,
+  gananciaTotal,
+  netoTotalLinea,
+  saldoOperadorLinea,
   lineaDesdeProducto,
   lineaSubtotal,
   nextLineKey,
@@ -49,6 +56,10 @@ const linea = (over: Partial<LineaDraft> = {}): LineaDraft => ({
   horaFin: '',
   cantidad: 1,
   precioUnitario: 100,
+  proveedorId: null,
+  netoUnitario: null,
+  cobroOperador: null,
+  cancelado: false,
   ...over,
 });
 
@@ -227,6 +238,10 @@ describe('toUpsertPayload', () => {
           horaFin: '12:00',
           cantidad: 1,
           precioUnitario: 100,
+          proveedorId: null,
+          netoUnitario: null,
+          cobroOperador: null,
+          cancelado: false,
         },
       ],
     });
@@ -327,5 +342,105 @@ describe('firmaDraft / tieneCambiosSinGuardar', () => {
     const firma = firmaDraft(guardado);
     expect(tieneCambiosSinGuardar(guardado, firma)).toBe(false);
     expect(tieneCambiosSinGuardar({ ...guardado, descuento: 5 }, firma)).toBe(true);
+  });
+});
+
+describe('operador, neto y ganancia por línea (spec 19)', () => {
+  const l = (over: Partial<LineaDraft> = {}) =>
+    linea({ cantidad: 2, precioUnitario: 85000, netoUnitario: 50000, ...over });
+
+  it('lineaDesdeProducto copia operador y neto del tour; cobro por defecto null (caso A)', () => {
+    const nueva = lineaDesdeProducto({ ...producto, neto: 50000, proveedorId: 'op1' });
+    expect(nueva).toMatchObject({
+      proveedorId: 'op1',
+      netoUnitario: 50000,
+      cobroOperador: null,
+      cancelado: false,
+    });
+    expect(lineaDesdeProducto(producto)).toMatchObject({ proveedorId: null, netoUnitario: null });
+  });
+
+  it('neto total, cobro efectivo y saldo con el operador (casos A, B y C)', () => {
+    expect(netoTotalLinea(l())).toBe(100000);
+    expect(cobroOperadorEfectivo(l())).toBe(100000);
+    expect(saldoOperadorLinea(l())).toBe(0); // A por defecto
+    expect(saldoOperadorLinea(l({ cobroOperador: 170000 }))).toBe(-70000); // B: te debe
+    expect(saldoOperadorLinea(l({ cobroOperador: 0 }))).toBe(100000); // C: le debes
+  });
+
+  it('sin neto: neto total null, ganancia null y saldo calculado con 0', () => {
+    const sinNeto = l({ netoUnitario: null });
+    expect(netoTotalLinea(sinNeto)).toBeNull();
+    expect(gananciaLinea(sinNeto)).toBeNull();
+    expect(saldoOperadorLinea(sinNeto)).toBe(0);
+    expect(saldoOperadorLinea({ ...sinNeto, cobroOperador: 5000 })).toBe(-5000);
+  });
+
+  it('ganancia de la línea = (precio − neto) × cantidad, con neto editado', () => {
+    expect(gananciaLinea(l())).toBe(70000);
+    expect(gananciaLinea(l({ netoUnitario: 45000 }))).toBe(80000);
+    expect(gananciaLinea(l({ precioUnitario: 40000 }))).toBe(-20000);
+  });
+
+  it('ganancia total: sin canceladas ni líneas sin neto, menos el descuento', () => {
+    const r = gananciaTotal(
+      [l(), l({ netoUnitario: null }), l({ cancelado: true, netoUnitario: 0 })],
+      10000,
+    );
+    expect(r).toEqual({ ganancia: 60000, sinNeto: 1, canceladas: 1 });
+    expect(gananciaTotal([], 5000)).toEqual({ ganancia: 0, sinNeto: 0, canceladas: 0 });
+  });
+
+  it('atajos A/B/C y cuál está activo', () => {
+    expect(cobroSegunAtajo('A', l())).toBe(100000);
+    expect(cobroSegunAtajo('B', l())).toBe(170000);
+    expect(cobroSegunAtajo('C', l())).toBe(0);
+    expect(atajoActual(l())).toBe('A');
+    expect(atajoActual(l({ cobroOperador: 100000 }))).toBe('A');
+    expect(atajoActual(l({ cobroOperador: 170000 }))).toBe('B');
+    expect(atajoActual(l({ cobroOperador: 0 }))).toBe('C');
+    expect(atajoActual(l({ cobroOperador: 120000 }))).toBeNull();
+  });
+
+  it('payload, huella y carga incluyen los campos del operador', () => {
+    const d = draft({
+      lineas: [l({ proveedorId: 'op1', cobroOperador: 0, cancelado: true })],
+    });
+    expect(toUpsertPayload(d).items[0]).toMatchObject({
+      proveedorId: 'op1',
+      netoUnitario: 50000,
+      cobroOperador: 0,
+      cancelado: true,
+    });
+    const otra = draft({ lineas: [l({ proveedorId: 'op1', cobroOperador: 1, cancelado: true })] });
+    expect(firmaDraft(d)).not.toBe(firmaDraft(otra));
+    const cargada = draftDesdeCotizacion({
+      id: 'q1',
+      items: [
+        {
+          orden: 0,
+          nombre: 'X',
+          cantidad: 1,
+          precioUnitario: 1,
+          proveedorId: 'op1',
+          netoUnitario: null,
+          cobroOperador: 5,
+          cancelado: true,
+        },
+      ],
+    } as CotizacionDto);
+    expect(cargada.lineas[0]).toMatchObject({
+      proveedorId: 'op1',
+      netoUnitario: null,
+      cobroOperador: 5,
+      cancelado: true,
+    });
+  });
+
+  it('valida neto y cobro negativos', () => {
+    expect(validarDraft(draft({ lineas: [l({ netoUnitario: -1, cobroOperador: -1 })] }))).toEqual([
+      'La línea 1 tiene un neto inválido.',
+      'La línea 1 tiene un cobro del operador inválido.',
+    ]);
   });
 });

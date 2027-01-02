@@ -8,6 +8,7 @@ import { UpsertCotizacionDto } from './dto/cotizacion.dto';
 import { Cotizacion } from './entities/cotizacion.entity';
 import { ResendMailer } from '../mail/resend.mailer';
 import { CotizacionPdfService } from './pdf/cotizacion-pdf.service';
+import { ProveedoresService } from '../proveedores/proveedores.service';
 
 describe('CotizacionesService', () => {
   let service: CotizacionesService;
@@ -26,6 +27,7 @@ describe('CotizacionesService', () => {
   let productos: jest.Mocked<Pick<ProductosService, 'findManyByIds'>>;
   let mailer: jest.Mocked<Pick<ResendMailer, 'send'>>;
   let pdfService: jest.Mocked<Pick<CotizacionPdfService, 'obtener'>>;
+  let proveedores: jest.Mocked<Pick<ProveedoresService, 'assertExisten'>>;
   const PDF = { filename: 'Cotizacion-001.pdf', content: Buffer.from('%PDF') };
 
   const PRODUCTO_ID = '11111111-1111-4111-8111-111111111111';
@@ -74,12 +76,14 @@ describe('CotizacionesService', () => {
     };
     mailer = { send: jest.fn().mockResolvedValue({ id: 'em_1' }) };
     pdfService = { obtener: jest.fn().mockResolvedValue(PDF) };
+    proveedores = { assertExisten: jest.fn().mockResolvedValue(undefined) };
     service = new CotizacionesService(
       repository as unknown as CotizacionesRepository,
       clientes as unknown as ClientesService,
       productos as unknown as ProductosService,
       mailer as unknown as ResendMailer,
       pdfService as unknown as CotizacionPdfService,
+      proveedores as unknown as ProveedoresService,
     );
   });
 
@@ -133,6 +137,10 @@ describe('CotizacionesService', () => {
           cantidad: 2,
           precioUnitario: 390000,
           subtotal: 780000,
+          proveedorId: null,
+          netoUnitario: null,
+          cobroOperador: null,
+          cancelado: false,
         },
       ]);
       expect(result.id).toBe('q1');
@@ -463,6 +471,80 @@ describe('CotizacionesService', () => {
       mailer.send.mockRejectedValue(new Error('resend down'));
       await expect(service.enviar('q1', {})).rejects.toThrow('resend down');
       expect(repository.markSent).not.toHaveBeenCalled();
+    });
+  });
+  describe('operador, neto y cobro del operador (spec 19)', () => {
+    const OPERADOR = '22222222-2222-4222-8222-222222222222';
+    const OTRO = '33333333-3333-4333-8333-333333333333';
+    beforeEach(() => {
+      productos.findManyByIds.mockResolvedValue(
+        new Map([
+          [
+            PRODUCTO_ID,
+            {
+              id: PRODUCTO_ID,
+              nombre: 'Tour',
+              neto: 50000,
+              proveedorId: OPERADOR,
+            } as Producto,
+          ],
+        ]),
+      );
+    });
+
+    it('copia operador y neto del tour si la línea no los trae; cobro NULL (caso A)', async () => {
+      await service.create(dto());
+      const [, items] = repository.createWithItems.mock.calls[0];
+      expect(items[0]).toMatchObject({
+        proveedorId: OPERADOR,
+        netoUnitario: 50000,
+        cobroOperador: null,
+        cancelado: false,
+      });
+      expect(proveedores.assertExisten).toHaveBeenCalledWith([OPERADOR]);
+    });
+
+    it('respeta los valores editados en la línea y null = sin operador / sin neto', async () => {
+      await service.update(
+        'q1',
+        dto({
+          items: [
+            {
+              productoId: PRODUCTO_ID,
+              cantidad: 2,
+              precioUnitario: 85000,
+              proveedorId: OTRO,
+              netoUnitario: 45000,
+              cobroOperador: 0,
+              cancelado: true,
+            },
+            {
+              productoId: PRODUCTO_ID,
+              cantidad: 1,
+              precioUnitario: 85000,
+              proveedorId: null,
+              netoUnitario: null,
+            },
+          ],
+        }),
+      );
+      const [, , items] = repository.replaceWithItems.mock.calls[0];
+      expect(items[0]).toMatchObject({
+        proveedorId: OTRO,
+        netoUnitario: 45000,
+        cobroOperador: 0,
+        cancelado: true,
+      });
+      expect(items[1]).toMatchObject({ proveedorId: null, netoUnitario: null });
+      expect(proveedores.assertExisten).toHaveBeenCalledWith([OTRO, null]);
+    });
+
+    it('no guarda si un operador no existe', async () => {
+      proveedores.assertExisten.mockRejectedValue(
+        new BadRequestException('Operadores no encontrados'),
+      );
+      await expect(service.create(dto())).rejects.toThrow(BadRequestException);
+      expect(repository.createWithItems).not.toHaveBeenCalled();
     });
   });
 });

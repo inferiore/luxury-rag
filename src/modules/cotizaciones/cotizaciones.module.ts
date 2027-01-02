@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ClientesModule } from '../clientes/clientes.module';
 import { ProductosModule } from '../productos/productos.module';
+import { ProveedoresModule } from '../proveedores/proveedores.module';
 import { CotizacionesController } from './cotizaciones.controller';
 import { CotizacionesRepository } from './cotizaciones.repository';
 import { CotizacionesService } from './cotizaciones.service';
@@ -17,6 +18,8 @@ import { CotizacionPdfStorage } from './pdf/cotizacion-pdf.storage';
     TypeOrmModule.forFeature([Cotizacion, CotizacionItem]),
     ClientesModule,
     ProductosModule,
+    // Spec 19: valida el operador de cada línea.
+    ProveedoresModule,
     MailModule,
     // Spec 18: nombre y firma de quien elaboró la cotización, para el PDF.
     UsuariosModule,

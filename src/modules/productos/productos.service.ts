@@ -16,6 +16,7 @@ import {
   ProductosRepository,
 } from './productos.repository';
 import { horarioValido } from './horario';
+import { ProveedoresService } from '../proveedores/proveedores.service';
 import { slugify, uniqueSlug } from './slug';
 
 export const HORARIO_INVALIDO =
@@ -51,7 +52,10 @@ function isUniqueViolation(error: unknown): boolean {
 
 @Injectable()
 export class ProductosService {
-  constructor(private readonly repository: ProductosRepository) {}
+  constructor(
+    private readonly repository: ProductosRepository,
+    private readonly proveedoresService: ProveedoresService,
+  ) {}
 
   search(term?: string, destino?: string): Promise<Producto[]> {
     return this.repository.search(term, destino);
@@ -101,6 +105,7 @@ export class ProductosService {
     if (!horarioValido(campos.horaInicio, campos.horaFin)) {
       throw new BadRequestException(HORARIO_INVALIDO);
     }
+    await this.proveedoresService.assertExisten([campos.proveedorId]);
     let slug: string;
     if (slugExplicito) {
       slug = slugify(slugExplicito);
@@ -128,6 +133,7 @@ export class ProductosService {
         lugarEmbarque: campos.lugarEmbarque ?? null,
         horaInicio: campos.horaInicio ?? null,
         horaFin: campos.horaFin ?? null,
+        proveedorId: campos.proveedorId ?? null,
         activo: campos.activo ?? true,
         metadata: mergeMetadata(null, metadata),
       });
@@ -153,6 +159,7 @@ export class ProductosService {
     if (!horarioValido(inicio, fin)) {
       throw new BadRequestException(HORARIO_INVALIDO);
     }
+    await this.proveedoresService.assertExisten([campos.proveedorId]);
     Object.assign(producto, campos);
     if (metadata !== undefined) {
       producto.metadata = mergeMetadata(producto.metadata, metadata);

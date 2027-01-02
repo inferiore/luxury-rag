@@ -72,6 +72,8 @@ Todos los productos (`GET /productos`, `GET /productos/:id`, listado) incluyen
   básicos, badge de horario junto al nombre en el listado y etiqueta
   "City Tour · 8:00–12:00" en el buscador de productos de Cotizaciones. Las
   líneas de cotización copian el horario al agregar el producto (spec 16).
+- Spec 19: campo "Operador" (select de proveedores activos) en Datos básicos;
+  se copia a cada línea de cotización y allí es editable.
 - `lib/tours.ts`: estado del formulario, `etiquetaHorario`/`textoHorario`, `parseMonto`, validación, payload,
   margen, `moverItem`, `primeraImagen`. `api/productos.ts`:
   `listProductosAdmin`, `listDestinos`, `createProducto`, `updateProducto`.

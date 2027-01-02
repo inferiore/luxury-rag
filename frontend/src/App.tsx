@@ -11,16 +11,35 @@ import { ClientesView } from './components/clientes/ClientesView';
 import { CotizacionesView } from './components/cotizaciones/CotizacionesView';
 import { ToursView } from './components/tours/ToursView';
 import { UsuariosView } from './components/usuarios/UsuariosView';
+import { ProveedoresView } from './components/proveedores/ProveedoresView';
 import { parseResetToken } from './lib/reset-link';
 import { isAdmin, useAuthStore } from './store/authStore';
 
-type Tab = 'rag' | 'cotizaciones' | 'clientes' | 'tours' | 'usuarios' | 'cuenta';
-const TABS: Tab[] = ['rag', 'cotizaciones', 'clientes', 'tours', 'usuarios', 'cuenta'];
+type Tab =
+  | 'rag'
+  | 'cotizaciones'
+  | 'clientes'
+  | 'tours'
+  | 'proveedores'
+  | 'usuarios'
+  | 'cuenta';
+const TABS: Tab[] = [
+  'rag',
+  'cotizaciones',
+  'clientes',
+  'tours',
+  'proveedores',
+  'usuarios',
+  'cuenta',
+];
+/** Pestañas solo para admin (spec 13 y 19). */
+const SOLO_ADMIN: Tab[] = ['usuarios', 'proveedores'];
 const TAB_LABELS: Record<Tab, string> = {
   rag: 'Catálogo (RAG)',
   cotizaciones: 'Cotizaciones / Itinerarios',
   clientes: 'Clientes',
   tours: 'Tours',
+  proveedores: 'Proveedores',
   usuarios: 'Usuarios',
   cuenta: 'Mi cuenta',
 };
@@ -67,7 +86,7 @@ function App() {
   }
 
   const admin = isAdmin(user);
-  const visibleTabs = TABS.filter((t) => t !== 'usuarios' || admin);
+  const visibleTabs = TABS.filter((t) => admin || !SOLO_ADMIN.includes(t));
   const activeTab = visibleTabs.includes(tab) ? tab : 'rag';
 
   let content;
@@ -99,6 +118,8 @@ function App() {
     content = <ClientesView />;
   } else if (activeTab === 'tours') {
     content = <ToursView />;
+  } else if (activeTab === 'proveedores') {
+    content = <ProveedoresView />;
   } else if (activeTab === 'usuarios') {
     content = <UsuariosView />;
   } else {

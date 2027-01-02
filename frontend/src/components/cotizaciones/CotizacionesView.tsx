@@ -7,6 +7,7 @@ import { searchProductos } from '../../api/productos';
 import { ApiError } from '../../api/types';
 import {
   calcularTotales,
+  gananciaTotal,
   describeCliente,
   formatMoney,
   formatNumero,
@@ -55,6 +56,7 @@ export function CotizacionesView() {
       : (draft.cliente?.email ?? '');
 
   const totales = calcularTotales(draft.lineas, draft.descuento);
+  const ganancia = gananciaTotal(draft.lineas, draft.descuento);
   const etiqueta = draft.tipo === 'itinerario' ? 'Itinerario' : 'Cotización';
 
   function onSaved(cotizacion: CotizacionDto) {
@@ -289,6 +291,29 @@ export function CotizacionesView() {
             <span>Total</span>
             <span>{formatMoney(totales.total)}</span>
           </div>
+          {/* Spec 19: dato interno (no sale en el PDF ni en el email) */}
+          {draft.lineas.length > 0 && (
+            <div className="ganancia-row" title="Σ (precio − neto) × cantidad − descuento">
+              <span>
+                Ganancia total <small>(interno)</small>
+              </span>
+              <span className={ganancia.ganancia < 0 ? 'texto-negativo' : undefined}>
+                {formatMoney(ganancia.ganancia)}
+              </span>
+            </div>
+          )}
+          {(ganancia.sinNeto > 0 || ganancia.canceladas > 0) && (
+            <p className="ganancia-nota">
+              {[
+                ganancia.sinNeto > 0 &&
+                  `${ganancia.sinNeto} ${ganancia.sinNeto === 1 ? 'línea sin neto no suma' : 'líneas sin neto no suman'}`,
+                ganancia.canceladas > 0 &&
+                  `${ganancia.canceladas} ${ganancia.canceladas === 1 ? 'cancelada excluida' : 'canceladas excluidas'}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
         </div>
 
         <label className="field-label">

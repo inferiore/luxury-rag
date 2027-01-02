@@ -73,6 +73,8 @@ export interface UpdateProductoPayload {
   lugarEmbarque?: string | null;
   horaInicio?: string | null;
   horaFin?: string | null;
+  /** Spec 19: operador fijo del tour; null = sin operador. */
+  proveedorId?: string | null;
   activo?: boolean;
   metadata?: ProductoMetadataPayload;
 }
@@ -100,6 +102,8 @@ export interface ProductoDto {
   /** "HH:MM" 24 h (spec 15). */
   horaInicio: string | null;
   horaFin: string | null;
+  /** Spec 19: operador fijo del tour. */
+  proveedorId: string | null;
   activo: boolean;
   metadata: ProductoMetadata | null;
 }
@@ -121,6 +125,13 @@ export interface CotizacionItemDto {
   cantidad: number;
   precioUnitario: number;
   subtotal: number;
+  /** Spec 19 (internos: nunca van al cliente). */
+  proveedorId: string | null;
+  /** null = "sin neto" (líneas anteriores a spec 19). */
+  netoUnitario: number | null;
+  /** null = caso A: el operador cobra el neto. */
+  cobroOperador: number | null;
+  cancelado: boolean;
 }
 
 export interface CotizacionDto {
@@ -161,6 +172,10 @@ export interface UpsertCotizacionPayload {
     horaFin: string | null;
     cantidad: number;
     precioUnitario: number;
+    proveedorId: string | null;
+    netoUnitario: number | null;
+    cobroOperador: number | null;
+    cancelado: boolean;
   }[];
 }
 

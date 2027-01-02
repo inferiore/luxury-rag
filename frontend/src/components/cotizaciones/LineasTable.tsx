@@ -1,5 +1,7 @@
+import { Fragment } from 'react';
 import { formatMoney, lineaSubtotal, parseAmount } from '../../lib/cotizacion';
 import { useCotizacionStore } from '../../store/cotizacionStore';
+import { LineaOperador } from './LineaOperador';
 
 export function LineasTable() {
   const lineas = useCotizacionStore((s) => s.draft.lineas);
@@ -32,7 +34,8 @@ export function LineasTable() {
           {lineas.map((l, index) => {
             const opciones = l.producto?.metadata?.price_options ?? [];
             return (
-              <tr key={l.key}>
+              <Fragment key={l.key}>
+              <tr className={l.cancelado ? 'linea-cancelada' : undefined}>
                 <td>
                   <input
                     type="date"
@@ -166,6 +169,13 @@ export function LineasTable() {
                   </button>
                 </td>
               </tr>
+              {/* Spec 19: datos internos del operador (no salen en el PDF) */}
+              <tr className="linea-operador-row">
+                <td colSpan={6}>
+                  <LineaOperador linea={l} index={index} />
+                </td>
+              </tr>
+              </Fragment>
             );
           })}
         </tbody>

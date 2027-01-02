@@ -6,6 +6,7 @@ import {
 import { ClientesService } from '../clientes/clientes.service';
 import { ProductosService } from '../productos/productos.service';
 import { horarioValido } from '../productos/horario';
+import { ProveedoresService } from '../proveedores/proveedores.service';
 import { buildCotizacionEmail } from './cotizacion-email.template';
 import { CalendarioGenerado, generarCalendario } from './calendario/calendario';
 import { calendarioParaEmail } from './calendario/calendario-email';
@@ -44,6 +45,7 @@ export class CotizacionesService {
     private readonly productosService: ProductosService,
     private readonly mailer: ResendMailer,
     private readonly pdfService: CotizacionPdfService,
+    private readonly proveedoresService: ProveedoresService,
   ) {}
 
   /** Últimas cotizaciones con lo pagado y el saldo (spec 14). */
@@ -187,8 +189,23 @@ export class CotizacionesService {
         horaFin,
         cantidad: item.cantidad,
         precioUnitario: item.precioUnitario,
+        // Spec 19: operador y neto se copian del tour si la línea no los
+        // trae; `null` explícito = sin operador / sin neto.
+        proveedorId:
+          item.proveedorId !== undefined
+            ? item.proveedorId
+            : (producto?.proveedorId ?? null),
+        netoUnitario:
+          item.netoUnitario !== undefined
+            ? item.netoUnitario
+            : (producto?.neto ?? null),
+        cobroOperador: item.cobroOperador ?? null,
+        cancelado: item.cancelado ?? false,
       };
     });
+    await this.proveedoresService.assertExisten(
+      lineas.map((l) => l.proveedorId),
+    );
 
     const totales = calcularTotales(lineas, dto.descuento ?? 0);
 

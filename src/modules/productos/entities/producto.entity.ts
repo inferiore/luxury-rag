@@ -91,6 +91,10 @@ export class Producto {
   @Column({ name: 'hora_fin', type: 'varchar', length: 5, nullable: true })
   horaFin: string | null;
 
+  /** Spec 19: operador fijo del tour; se copia a cada línea de cotización. */
+  @Column({ name: 'proveedor_id', type: 'uuid', nullable: true })
+  proveedorId: string | null;
+
   @Column({ type: 'boolean', default: true })
   activo: boolean;
 

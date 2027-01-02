@@ -30,6 +30,7 @@ const producto: ProductoDto = {
   lugarEmbarque: null,
   horaInicio: null,
   horaFin: null,
+  proveedorId: null,
   activo: true,
   metadata: {
     catalog_id: 'cartagena',
@@ -281,5 +282,15 @@ describe('horario del tour', () => {
       'La hora de fin debe tener el formato HH:MM (24 h).',
     ]);
     expect(validarTourForm({ ...form, horaFin: '12:00' })).toEqual([]);
+  });
+});
+
+describe('operador del tour (spec 19)', () => {
+  it('se carga del tour y se envía (vacío = null)', () => {
+    const form = tourFormInicial({ ...producto, proveedorId: 'op1' });
+    expect(form.proveedorId).toBe('op1');
+    expect(tourPayload(form).proveedorId).toBe('op1');
+    expect(tourFormInicial().proveedorId).toBe('');
+    expect(tourPayload({ ...form, proveedorId: '' }).proveedorId).toBeNull();
   });
 });

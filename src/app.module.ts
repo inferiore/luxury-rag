@@ -20,6 +20,7 @@ import { ClientesModule } from './modules/clientes/clientes.module';
 import { ProductosModule } from './modules/productos/productos.module';
 import { CotizacionesModule } from './modules/cotizaciones/cotizaciones.module';
 import { PagosModule } from './modules/pagos/pagos.module';
+import { ProveedoresModule } from './modules/proveedores/proveedores.module';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { PagosModule } from './modules/pagos/pagos.module';
     ProductosModule,
     CotizacionesModule,
     PagosModule,
+    ProveedoresModule,
   ],
 })
 export class AppModule {}

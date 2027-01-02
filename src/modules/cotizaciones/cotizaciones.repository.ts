@@ -44,6 +44,10 @@ export type CotizacionItemData = Pick<
   | 'cantidad'
   | 'precioUnitario'
   | 'subtotal'
+  | 'proveedorId'
+  | 'netoUnitario'
+  | 'cobroOperador'
+  | 'cancelado'
 >;
 
 @Injectable()

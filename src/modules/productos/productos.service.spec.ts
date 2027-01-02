@@ -7,6 +7,7 @@ import { CreateProductoDto } from './dto/producto.dto';
 import { Producto } from './entities/producto.entity';
 import { ProductosRepository } from './productos.repository';
 import { mergeMetadata, ProductosService } from './productos.service';
+import { ProveedoresService } from '../proveedores/proveedores.service';
 
 describe('ProductosService', () => {
   let service: ProductosService;
@@ -23,6 +24,7 @@ describe('ProductosService', () => {
       | 'create'
     >
   >;
+  let proveedores: jest.Mocked<Pick<ProveedoresService, 'assertExisten'>>;
   const producto = (id: string) =>
     ({ id, nombre: `P ${id}`, precioPublico: 100 }) as Producto;
 
@@ -39,8 +41,10 @@ describe('ProductosService', () => {
         Promise.resolve({ id: 'nuevo', ...p } as Producto),
       ),
     };
+    proveedores = { assertExisten: jest.fn().mockResolvedValue(undefined) };
     service = new ProductosService(
       repository as unknown as ProductosRepository,
+      proveedores as unknown as ProveedoresService,
     );
   });
 
@@ -166,6 +170,7 @@ describe('ProductosService', () => {
         lugarEmbarque: null,
         horaInicio: null,
         horaFin: null,
+        proveedorId: null,
         activo: true,
         metadata: null,
       });
@@ -235,6 +240,58 @@ describe('ProductosService', () => {
   });
 });
 
+describe('ProductosService — operador (spec 19)', () => {
+  const OPERADOR = '22222222-2222-4222-8222-222222222222';
+  const repository = {
+    findById: jest.fn(),
+    save: jest.fn((p: Producto) => Promise.resolve(p)),
+    findSlugsStartingWith: jest.fn().mockResolvedValue([]),
+    create: jest.fn((p: Partial<Producto>) => Promise.resolve(p as Producto)),
+  };
+  const proveedores = { assertExisten: jest.fn() };
+  const service = new ProductosService(
+    repository as unknown as ProductosRepository,
+    proveedores as unknown as ProveedoresService,
+  );
+  const base = { nombre: 'Tour', destino: 'Cartagena', precioPublico: 1 };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    proveedores.assertExisten.mockResolvedValue(undefined);
+  });
+
+  it('create valida y guarda el operador (por defecto sin operador)', async () => {
+    await service.create({ ...base, proveedorId: OPERADOR });
+    expect(proveedores.assertExisten).toHaveBeenCalledWith([OPERADOR]);
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ proveedorId: OPERADOR }),
+    );
+    await service.create(base);
+    expect(repository.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ proveedorId: null }),
+    );
+  });
+
+  it('update cambia o quita el operador y no guarda si no existe', async () => {
+    repository.findById.mockResolvedValue({
+      id: 'p1',
+      proveedorId: OPERADOR,
+      horaInicio: null,
+      horaFin: null,
+    });
+    await expect(
+      service.update('p1', { proveedorId: null }),
+    ).resolves.toMatchObject({
+      proveedorId: null,
+    });
+    proveedores.assertExisten.mockRejectedValue(new BadRequestException('x'));
+    await expect(
+      service.update('p1', { proveedorId: OPERADOR }),
+    ).rejects.toThrow(BadRequestException);
+    expect(repository.save).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('ProductosService — horario', () => {
   const repository = {
     findById: jest.fn(),
@@ -244,6 +301,9 @@ describe('ProductosService — horario', () => {
   };
   const service = new ProductosService(
     repository as unknown as ProductosRepository,
+    {
+      assertExisten: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ProveedoresService,
   );
   const base = { nombre: 'City Tour', destino: 'Cartagena', precioPublico: 1 };
 

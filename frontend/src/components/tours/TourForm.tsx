@@ -16,6 +16,7 @@ import {
   type TourForm as TourFormState,
 } from '../../lib/tours';
 import { ListaEditable } from './ListaEditable';
+import { OperadorSelect } from '../proveedores/OperadorSelect';
 
 interface TourFormProps {
   /** Si viene, edita (o muestra) ese tour; si no, crea uno nuevo. */
@@ -148,6 +149,15 @@ export function TourForm({ initial, destinos, readOnly, onSaved, onCancel }: Tou
                 type="text"
                 value={form.lugarEmbarque}
                 onChange={(e) => set('lugarEmbarque', e.target.value)}
+              />
+            </label>
+            {/* Spec 19: el operador se copia a cada venta (editable allí). */}
+            <label className="field-label span-2">
+              Operador
+              <OperadorSelect
+                value={form.proveedorId || null}
+                onChange={(v) => set('proveedorId', v ?? '')}
+                disabled={readOnly}
               />
             </label>
             <label className="field-label">
