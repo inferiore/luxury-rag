@@ -17,6 +17,7 @@ import { ReciboCaja } from '../modules/pagos/entities/recibo-caja.entity';
 import { BoldWebhookEvento } from '../modules/pagos/webhook/bold-webhook-evento.entity';
 import { Proveedor } from '../modules/proveedores/entities/proveedor.entity';
 import { ProveedorMovimiento } from '../modules/proveedores/entities/proveedor-movimiento.entity';
+import { CatalogoPublicacion } from '../modules/productos/catalogo/catalogo-publicacion.entity';
 
 dotenv.config();
 
@@ -56,6 +57,7 @@ const AppDataSource = new DataSource({
     BoldWebhookEvento,
     Proveedor,
     ProveedorMovimiento,
+    CatalogoPublicacion,
   ],
   // gen_random_uuid() (pgcrypto, ya habilitada en InitialSchema) en vez de
   // uuid_generate_v4() para las columnas uuid generadas por TypeORM.

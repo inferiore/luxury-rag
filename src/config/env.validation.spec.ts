@@ -9,36 +9,19 @@ describe('envValidationSchema — catálogo (spec 20)', () => {
     POSTGRES_DB: 'db',
   };
 
-  it('las variables del catálogo son opcionales', () => {
+  it('CATALOG_PUBLISH_DIR es opcional', () => {
     expect(envValidationSchema.validate(base).error).toBeUndefined();
   });
 
-  it('acepta token, repo owner/nombre y ruta; vacías también', () => {
+  it('acepta una ruta o vacía', () => {
     expect(
       envValidationSchema.validate({
         ...base,
-        GITHUB_CATALOG_TOKEN: 'github_pat_x',
-        CATALOG_REPO: 'inferiore/luxuryhorizon',
-        CATALOG_PATH: 'website/catalogo.json',
+        CATALOG_PUBLISH_DIR: '/app/catalogo-publicado',
       }).error,
     ).toBeUndefined();
     expect(
-      envValidationSchema.validate({
-        ...base,
-        GITHUB_CATALOG_TOKEN: '',
-        CATALOG_REPO: '',
-        CATALOG_PATH: '',
-      }).error,
+      envValidationSchema.validate({ ...base, CATALOG_PUBLISH_DIR: '' }).error,
     ).toBeUndefined();
-  });
-
-  it('rechaza un CATALOG_REPO que no es owner/nombre', () => {
-    expect(
-      envValidationSchema.validate({ ...base, CATALOG_REPO: 'sin-barra' })
-        .error,
-    ).toBeDefined();
-    expect(
-      envValidationSchema.validate({ ...base, CATALOG_REPO: 'a/b/c' }).error,
-    ).toBeDefined();
   });
 });

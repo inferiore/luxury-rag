@@ -57,10 +57,11 @@ services:
       QUOTES_EMAIL_FROM: ${QUOTES_EMAIL_FROM:-}
       QUOTES_EMAIL_REPLY_TO: ${QUOTES_EMAIL_REPLY_TO:-}
       QUOTES_EMAIL_BCC: ${QUOTES_EMAIL_BCC:-}
-      # Spec 20: publicar website/catalogo.json en el repo del sitio.
-      GITHUB_CATALOG_TOKEN: ${GITHUB_CATALOG_TOKEN:-}
-      CATALOG_REPO: ${CATALOG_REPO:-inferiore/luxuryhorizon}
-      CATALOG_PATH: ${CATALOG_PATH:-website/catalogo.json}
+      # Spec 20: carpeta donde "Publicar catálogo en el sitio" escribe
+      # catalogo.json. En la VM la monta docker-compose.vm.yml desde
+      # /srv/luxury/catalogo (compartida con el nginx del sitio); sin ese
+      # montaje la carpeta no existe y la publicación responde 503.
+      CATALOG_PUBLISH_DIR: ${CATALOG_PUBLISH_DIR:-/app/catalogo-publicado}
       # Spec 12: PDFs de cotizaciones; vive en el volumen rag_pdfs para
       # sobrevivir a cada `docker compose up -d` del deploy.
       PDF_STORAGE_DIR: ${PDF_STORAGE_DIR:-/app/storage/cotizaciones}

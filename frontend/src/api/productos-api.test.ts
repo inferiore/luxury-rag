@@ -97,7 +97,7 @@ describe('api/productos — administrador de tours', () => {
 
 describe('api/productos — catálogo del sitio (spec 20)', () => {
   it('getCatalogoEstado hace GET con cookie', async () => {
-    const estado = { configurado: false, repo: 'inferiore/luxuryhorizon', path: 'website/catalogo.json' };
+    const estado = { disponible: false, motivo: 'La carpeta no existe', ultimaPublicacion: null };
     fetchMock.mockResolvedValueOnce(jsonResponse(estado));
     await expect(getCatalogoEstado()).resolves.toEqual(estado);
     expect(lastCall()).toMatchObject({
@@ -108,7 +108,17 @@ describe('api/productos — catálogo del sitio (spec 20)', () => {
   });
 
   it('publicarCatalogo hace POST sin cuerpo y devuelve el resultado', async () => {
-    const r = { estado: 'publicado', repo: 'r/s', path: 'p', productos: 28 };
+    const r = {
+      estado: 'publicado',
+      productos: 28,
+      publicacion: {
+        publicadoAt: '2027-01-02T20:05:00.000Z',
+        publicadoPor: { id: 'u1', nombre: 'Eder' },
+        tours: 28,
+        bytes: 41000,
+        hash: 'h'.repeat(64),
+      },
+    };
     fetchMock.mockResolvedValueOnce(jsonResponse(r));
     await expect(publicarCatalogo()).resolves.toEqual(r);
     expect(lastCall()).toMatchObject({
@@ -118,13 +128,13 @@ describe('api/productos — catálogo del sitio (spec 20)', () => {
     });
   });
 
-  it('publicarCatalogo propaga el mensaje del backend (503 sin token)', async () => {
+  it('publicarCatalogo propaga el mensaje del backend (503 sin carpeta compartida)', async () => {
     fetchMock.mockResolvedValueOnce(
-      jsonResponse({ message: 'La publicación del catálogo no está configurada: define GITHUB_CATALOG_TOKEN' }, 503),
+      jsonResponse({ message: 'La carpeta compartida del catálogo (/app/catalogo-publicado) no existe' }, 503),
     );
-    await expect(publicarCatalogo()).rejects.toThrow(/GITHUB_CATALOG_TOKEN/);
-    fetchMock.mockResolvedValueOnce(jsonResponse({}, 502));
-    await expect(publicarCatalogo()).rejects.toThrow('Error 502 al publicar el catálogo.');
+    await expect(publicarCatalogo()).rejects.toThrow(/carpeta compartida/);
+    fetchMock.mockResolvedValueOnce(jsonResponse({}, 500));
+    await expect(publicarCatalogo()).rejects.toThrow('Error 500 al publicar el catálogo.');
   });
 
   it('catalogoJsonUrl apunta a la vista previa', () => {

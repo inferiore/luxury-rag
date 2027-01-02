@@ -11,7 +11,13 @@ import {
 } from '../../api/productos';
 import { ApiError } from '../../api/types';
 import { formatMoney } from '../../lib/cotizacion';
-import { mensajePublicacion, motivoSinPublicar, primeraImagen, textoHorario } from '../../lib/tours';
+import {
+  mensajePublicacion,
+  motivoSinPublicar,
+  primeraImagen,
+  textoHorario,
+  textoUltimaPublicacion,
+} from '../../lib/tours';
 import { isAdmin, useAuthStore } from '../../store/authStore';
 import { TourForm } from './TourForm';
 
@@ -94,7 +100,7 @@ export function ToursView() {
     },
   });
 
-  // Spec 20: publicar el catálogo del sitio (website/catalogo.json) desde los tours activos.
+  // Spec 20: publicar el catálogo del sitio (catalogo.json en la carpeta compartida) desde los tours activos.
   const catalogoEstado = useQuery({
     queryKey: ['productos', 'catalogo', 'estado'],
     queryFn: getCatalogoEstado,
@@ -103,15 +109,18 @@ export function ToursView() {
   });
   const publicar = useMutation({
     mutationFn: publicarCatalogo,
-    onSuccess: (r) => setAviso(mensajePublicacion(r)),
+    onSuccess: (r) => {
+      setAviso(mensajePublicacion(r));
+      void queryClient.invalidateQueries({ queryKey: ['productos', 'catalogo', 'estado'] });
+    },
   });
   const motivoPublicar = motivoSinPublicar(catalogoEstado.data);
 
   function confirmarPublicacion() {
     setAviso(null);
     const pregunta =
-      '¿Publicar el catálogo en el sitio web? Se generará website/catalogo.json con los tours ACTIVOS ' +
-      '(sin netos ni operadores) y las páginas de Cartagena y Medellín se actualizarán en el próximo despliegue del sitio.';
+      '¿Publicar el catálogo en el sitio web? Se generará catalogo.json con los tours ACTIVOS ' +
+      '(sin netos ni operadores) y las páginas de Cartagena y Medellín lo mostrarán de inmediato.';
     if (window.confirm(pregunta)) publicar.mutate();
   }
 
@@ -171,7 +180,7 @@ export function ToursView() {
                 className="secondary"
                 onClick={confirmarPublicacion}
                 disabled={Boolean(motivoPublicar) || publicar.isPending}
-                title={motivoPublicar ?? 'Actualiza website/catalogo.json en el repo del sitio'}
+                title={motivoPublicar ?? 'Publica los tours activos en el catálogo del sitio (al instante)'}
               >
                 {publicar.isPending ? 'Publicando…' : 'Publicar catálogo en el sitio'}
               </button>
@@ -181,8 +190,11 @@ export function ToursView() {
             </div>
           )}
         </div>
-        {admin && catalogoEstado.data && motivoPublicar && (
-          <p className="panel-hint">{motivoPublicar}</p>
+        {admin && catalogoEstado.data && (
+          <p className="panel-hint">
+            {textoUltimaPublicacion(catalogoEstado.data.ultimaPublicacion)}
+            {motivoPublicar && ` ${motivoPublicar}`}
+          </p>
         )}
         {!admin && (
           <p className="panel-hint">Consulta de tours. Solo un administrador puede crearlos o editarlos.</p>

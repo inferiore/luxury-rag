@@ -14,8 +14,10 @@ import {
   tourPayload,
   validarTourForm,
   type TourForm,
+  fechaHoraColombia,
   mensajePublicacion,
   motivoSinPublicar,
+  textoUltimaPublicacion,
 } from './tours';
 
 const producto: ProductoDto = {
@@ -298,18 +300,47 @@ describe('operador del tour (spec 19)', () => {
 });
 
 describe('catálogo del sitio (spec 20)', () => {
+  const publicacion = {
+    publicadoAt: '2027-01-02T20:05:00.000Z',
+    publicadoPor: { id: 'u1', nombre: 'Eder Barrios' },
+    tours: 28,
+    bytes: 41000,
+    hash: 'h'.repeat(64),
+  };
+
   it('mensajePublicacion según el estado', () => {
     expect(mensajePublicacion({ estado: 'publicado', productos: 28 })).toBe(
-      'Catálogo publicado en el sitio (28 tours). La web se actualiza en su próximo despliegue, en unos minutos.',
+      'Publicado: el sitio ya muestra la versión nueva (28 tours).',
     );
     expect(mensajePublicacion({ estado: 'sin-cambios', productos: 1 })).toBe(
-      'El catálogo del sitio ya está al día (1 tour): no había cambios que publicar.',
+      'Sin cambios: el sitio ya muestra este catálogo (1 tour).',
     );
   });
 
-  it('motivoSinPublicar: cargando, sin token y habilitado', () => {
-    expect(motivoSinPublicar(undefined)).toBe('Consultando la configuración…');
-    expect(motivoSinPublicar({ configurado: false, repo: 'r/s', path: 'p' })).toMatch(/GITHUB_CATALOG_TOKEN/);
-    expect(motivoSinPublicar({ configurado: true, repo: 'r/s', path: 'p' })).toBeNull();
+  it('motivoSinPublicar: cargando, carpeta no disponible y habilitado', () => {
+    expect(motivoSinPublicar(undefined)).toBe('Consultando la carpeta del catálogo…');
+    expect(
+      motivoSinPublicar({ disponible: false, motivo: 'La carpeta no existe', ultimaPublicacion: null }),
+    ).toBe('La carpeta no existe');
+    expect(motivoSinPublicar({ disponible: false, motivo: null, ultimaPublicacion: null })).toMatch(
+      /no está disponible/,
+    );
+    expect(motivoSinPublicar({ disponible: true, motivo: null, ultimaPublicacion: publicacion })).toBeNull();
+  });
+
+  it('fechaHoraColombia convierte a la hora de Bogotá (UTC-5) en 24 h', () => {
+    expect(fechaHoraColombia('2027-01-02T20:05:00.000Z')).toBe('02/01/2027 15:05');
+    expect(fechaHoraColombia('2027-01-03T03:30:00.000Z')).toBe('02/01/2027 22:30');
+  });
+
+  it('textoUltimaPublicacion: con autor, sin autor y sin publicaciones', () => {
+    expect(textoUltimaPublicacion(publicacion)).toBe(
+      'Última publicación: 02/01/2027 15:05 por Eder Barrios (28 tours).',
+    );
+    expect(textoUltimaPublicacion({ ...publicacion, publicadoPor: null, tours: 1 })).toBe(
+      'Última publicación: 02/01/2027 15:05 (1 tour).',
+    );
+    expect(textoUltimaPublicacion(null)).toMatch(/Aún no se ha publicado/);
+    expect(textoUltimaPublicacion(undefined)).toMatch(/catalogo.json del repositorio/);
   });
 });

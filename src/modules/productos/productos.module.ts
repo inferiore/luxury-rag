@@ -6,16 +6,22 @@ import { ProductosRepository } from './productos.repository';
 import { ProductosService } from './productos.service';
 import { ProveedoresModule } from '../proveedores/proveedores.module';
 import { CatalogoService } from './catalogo/catalogo.service';
-import { GithubCatalogPublisher } from './catalogo/github-catalog.publisher';
+import { CatalogoArchivoPublisher } from './catalogo/catalogo-archivo.publisher';
+import { CatalogoPublicacion } from './catalogo/catalogo-publicacion.entity';
+import { CatalogoPublicacionesRepository } from './catalogo/catalogo-publicaciones.repository';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Producto]), ProveedoresModule],
+  imports: [
+    TypeOrmModule.forFeature([Producto, CatalogoPublicacion]),
+    ProveedoresModule,
+  ],
   controllers: [ProductosController],
   providers: [
     ProductosService,
     ProductosRepository,
     CatalogoService,
-    GithubCatalogPublisher,
+    CatalogoArchivoPublisher,
+    CatalogoPublicacionesRepository,
   ],
   exports: [ProductosService],
 })

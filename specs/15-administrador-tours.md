@@ -75,7 +75,8 @@ Todos los productos (`GET /productos`, `GET /productos/:id`, listado) incluyen
 - Spec 19: campo "Operador" (select de proveedores activos) en Datos básicos;
   se copia a cada línea de cotización y allí es editable.
 - Spec 20: botones "Ver JSON del catálogo" y "Publicar catálogo en el sitio"
-  (admin) que generan/publican `website/catalogo.json` con los tours activos.
+  (admin) que generan/publican el `catalogo.json` del sitio con los tours
+  activos (archivo compartido en la VM, ver spec 20).
 - `lib/tours.ts`: estado del formulario, `etiquetaHorario`/`textoHorario`, `parseMonto`, validación, payload,
   margen, `moverItem`, `primeraImagen`. `api/productos.ts`:
   `listProductosAdmin`, `listDestinos`, `createProducto`, `updateProducto`.

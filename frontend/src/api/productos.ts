@@ -80,20 +80,28 @@ export function updateProducto(
   });
 }
 
-/** Spec 20: estado de la publicación del catálogo en el sitio. */
+/** Spec 20: una publicación del catálogo en la carpeta compartida con el sitio. */
+export interface CatalogoPublicacionDto {
+  publicadoAt: string;
+  publicadoPor: { id: string; nombre: string } | null;
+  tours: number;
+  bytes: number;
+  hash: string;
+}
+
+/** Spec 20: ¿se puede publicar? y última publicación. */
 export interface CatalogoEstadoDto {
-  /** false → falta GITHUB_CATALOG_TOKEN en el servidor. */
-  configurado: boolean;
-  repo: string;
-  path: string;
+  /** false → la carpeta compartida no existe o no se puede escribir. */
+  disponible: boolean;
+  motivo: string | null;
+  ultimaPublicacion: CatalogoPublicacionDto | null;
 }
 
 export interface CatalogoPublicadoDto {
   estado: 'publicado' | 'sin-cambios';
-  repo: string;
-  path: string;
-  commitUrl?: string;
   productos: number;
+  /** La publicación hecha, o la última si no hubo cambios. */
+  publicacion: CatalogoPublicacionDto | null;
 }
 
 /** GET /productos/catalogo/estado (admin) */
@@ -103,7 +111,7 @@ export function getCatalogoEstado(): Promise<CatalogoEstadoDto> {
   });
 }
 
-/** POST /productos/catalogo/publicar (admin): commit de catalogo.json si cambió. */
+/** POST /productos/catalogo/publicar (admin): escribe catalogo.json en el sitio si cambió. */
 export function publicarCatalogo(): Promise<CatalogoPublicadoDto> {
   return apiRequest<CatalogoPublicadoDto>('/productos/catalogo/publicar', {
     method: 'POST',

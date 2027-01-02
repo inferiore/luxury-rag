@@ -11,6 +11,18 @@ export const DEFAULT_PDF_STORAGE_DIR = resolve(
   'cotizaciones',
 );
 
+/**
+ * Spec 20: carpeta donde se publica catalogo.json si CATALOG_PUBLISH_DIR no
+ * está definida. En dev queda en rag/storage/catalogo-publicado (en
+ * .gitignore); la app NO la crea: hay que crearla para probar la publicación.
+ * En la VM es /app/catalogo-publicado, montada desde /srv/luxury/catalogo.
+ */
+export const DEFAULT_CATALOG_PUBLISH_DIR = resolve(
+  process.cwd(),
+  'storage',
+  'catalogo-publicado',
+);
+
 export default () => {
   const llmProviderName = process.env.LLM_PROVIDER ?? 'ollama';
 
@@ -82,11 +94,10 @@ export default () => {
       replyTo: process.env.QUOTES_EMAIL_REPLY_TO ?? '',
       bcc: process.env.QUOTES_EMAIL_BCC ?? '',
     },
-    // Spec 20: publicación de website/catalogo.json en el repo del sitio.
+    // Spec 20: carpeta compartida con el sitio donde se publica catalogo.json.
     catalog: {
-      githubToken: process.env.GITHUB_CATALOG_TOKEN ?? '',
-      repo: process.env.CATALOG_REPO || 'inferiore/luxuryhorizon',
-      path: process.env.CATALOG_PATH || 'website/catalogo.json',
+      publishDir:
+        process.env.CATALOG_PUBLISH_DIR || DEFAULT_CATALOG_PUBLISH_DIR,
     },
     // Spec 12: PDFs de cotizaciones persistidos en disco (volumen Docker).
     pdf: {

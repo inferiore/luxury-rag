@@ -9,7 +9,9 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
+import type { Usuario } from '../usuarios/entities/usuario.entity';
 import type { Paginated } from '../clientes/clientes.service';
 import {
   CreateProductoDto,
@@ -62,19 +64,21 @@ export class ProductosController {
     return this.catalogoService.generar();
   }
 
-  /** Spec 20: ¿está configurada la publicación (GITHUB_CATALOG_TOKEN)? */
+  /** Spec 20: ¿se puede publicar (carpeta compartida)? y última publicación. */
   @Get('catalogo/estado')
   @Roles('admin')
-  catalogoEstado(): CatalogoEstado {
+  catalogoEstado(): Promise<CatalogoEstado> {
     return this.catalogoService.estado();
   }
 
-  /** Spec 20: commit de website/catalogo.json en el repo del sitio si cambió. */
+  /** Spec 20: escribe catalogo.json en la carpeta compartida con el sitio si cambió. */
   @Post('catalogo/publicar')
   @Roles('admin')
   @HttpCode(200)
-  publicarCatalogo(): Promise<CatalogoPublicado> {
-    return this.catalogoService.publicar();
+  publicarCatalogo(
+    @CurrentUser() usuario: Usuario,
+  ): Promise<CatalogoPublicado> {
+    return this.catalogoService.publicar(usuario);
   }
 
   @Get(':id')

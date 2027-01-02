@@ -5,6 +5,7 @@ import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { ProductosController } from './productos.controller';
 import { ProductosService } from './productos.service';
 import { CatalogoService } from './catalogo/catalogo.service';
+import type { Usuario } from '../usuarios/entities/usuario.entity';
 
 describe('ProductosController', () => {
   let controller: ProductosController;
@@ -21,14 +22,16 @@ describe('ProductosController', () => {
   beforeEach(() => {
     catalogo = {
       generar: jest.fn().mockResolvedValue({ meta: {}, destinations: [] }),
-      estado: jest.fn().mockReturnValue({
-        configurado: false,
-        repo: 'inferiore/luxuryhorizon',
-        path: 'website/catalogo.json',
+      estado: jest.fn().mockResolvedValue({
+        disponible: false,
+        motivo: 'no existe',
+        ultimaPublicacion: null,
       }),
-      publicar: jest
-        .fn()
-        .mockResolvedValue({ estado: 'sin-cambios', productos: 28 }),
+      publicar: jest.fn().mockResolvedValue({
+        estado: 'sin-cambios',
+        productos: 28,
+        publicacion: null,
+      }),
     };
     service = {
       search: jest.fn().mockResolvedValue([]),
@@ -100,16 +103,18 @@ describe('ProductosController', () => {
       meta: {},
       destinations: [],
     });
-    expect(controller.catalogoEstado()).toEqual({
-      configurado: false,
-      repo: 'inferiore/luxuryhorizon',
-      path: 'website/catalogo.json',
+    await expect(controller.catalogoEstado()).resolves.toEqual({
+      disponible: false,
+      motivo: 'no existe',
+      ultimaPublicacion: null,
     });
-    await expect(controller.publicarCatalogo()).resolves.toEqual({
+    const admin = { id: 'u1', nombre: 'Eder' } as Usuario;
+    await expect(controller.publicarCatalogo(admin)).resolves.toEqual({
       estado: 'sin-cambios',
       productos: 28,
+      publicacion: null,
     });
-    expect(catalogo.publicar).toHaveBeenCalledTimes(1);
+    expect(catalogo.publicar).toHaveBeenCalledWith(admin);
   });
 
   it('las rutas fijas se declaran antes de :id', () => {

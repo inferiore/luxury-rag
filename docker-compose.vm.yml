@@ -8,6 +8,9 @@
 # - El contenedor rag-app se une a la red Docker del sitio
 #   (luxuryhorizon_default) para que el nginx del sitio le haga proxy en
 #   rag.luxuryhorizon.lat -> http://rag-app:3000.
+# - Spec 20: /srv/luxury/catalogo (carpeta del host, root 0755) se monta de
+#   lectura/escritura en /app/catalogo-publicado; el sitio la monta de solo
+#   lectura y nginx sirve /website/catalogo.json desde ahí.
 # - La VM es una e2-micro (1 GB RAM + 2 GB swap): se limita la memoria de rag
 #   para que un pico no deje sin RAM al sitio ni a leads-api.
 services:
@@ -16,6 +19,8 @@ services:
       - default
       - web
     mem_limit: 512m
+    volumes:
+      - /srv/luxury/catalogo:/app/catalogo-publicado
     environment:
       NODE_OPTIONS: --max-old-space-size=384
 

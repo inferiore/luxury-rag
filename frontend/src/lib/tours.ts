@@ -3,7 +3,7 @@ import type {
   ProductoDto,
   UpdateProductoPayload,
 } from '../api/cotizaciones-types';
-import type { CatalogoEstadoDto, CatalogoPublicadoDto } from '../api/productos';
+import type { CatalogoEstadoDto, CatalogoPublicacionDto, CatalogoPublicadoDto } from '../api/productos';
 
 /** Opción de precio en el formulario (los montos se editan como texto). */
 export interface PriceOptionForm {
@@ -271,8 +271,8 @@ export function primeraImagen(producto: ProductoDto): string | null {
 export function mensajePublicacion(r: Pick<CatalogoPublicadoDto, 'estado' | 'productos'>): string {
   const tours = `${r.productos} ${r.productos === 1 ? 'tour' : 'tours'}`;
   return r.estado === 'publicado'
-    ? `Catálogo publicado en el sitio (${tours}). La web se actualiza en su próximo despliegue, en unos minutos.`
-    : `El catálogo del sitio ya está al día (${tours}): no había cambios que publicar.`;
+    ? `Publicado: el sitio ya muestra la versión nueva (${tours}).`
+    : `Sin cambios: el sitio ya muestra este catálogo (${tours}).`;
 }
 
 /**
@@ -280,9 +280,37 @@ export function mensajePublicacion(r: Pick<CatalogoPublicadoDto, 'estado' | 'pro
  * `estado` undefined mientras carga.
  */
 export function motivoSinPublicar(estado: CatalogoEstadoDto | undefined): string | null {
-  if (!estado) return 'Consultando la configuración…';
-  if (!estado.configurado) {
-    return 'Falta configurar GITHUB_CATALOG_TOKEN en el servidor (token de GitHub con permiso para escribir el catálogo del sitio).';
+  if (!estado) return 'Consultando la carpeta del catálogo…';
+  if (!estado.disponible) {
+    return estado.motivo || 'La carpeta compartida del catálogo no está disponible en el servidor.';
   }
   return null;
+}
+
+/** Fecha y hora en Colombia como 'dd/mm/aaaa hh:mm' (24 h). */
+export function fechaHoraColombia(iso: string): string {
+  const partes = Object.fromEntries(
+    new Intl.DateTimeFormat('es-CO', {
+      timeZone: 'America/Bogota',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(new Date(iso))
+      .map((p) => [p.type, p.value]),
+  );
+  return `${partes.day}/${partes.month}/${partes.year} ${partes.hour}:${partes.minute}`;
+}
+
+/** Spec 20: línea "Última publicación…" de la pestaña Tours. */
+export function textoUltimaPublicacion(p: CatalogoPublicacionDto | null | undefined): string {
+  if (!p) {
+    return 'Aún no se ha publicado desde la app: el sitio muestra el catalogo.json del repositorio.';
+  }
+  const quien = p.publicadoPor ? ` por ${p.publicadoPor.nombre}` : '';
+  const tours = `${p.tours} ${p.tours === 1 ? 'tour' : 'tours'}`;
+  return `Última publicación: ${fechaHoraColombia(p.publicadoAt)}${quien} (${tours}).`;
 }

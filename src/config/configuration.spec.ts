@@ -1,5 +1,8 @@
 import { resolve } from 'path';
-import configuration, { DEFAULT_PDF_STORAGE_DIR } from './configuration';
+import configuration, {
+  DEFAULT_CATALOG_PUBLISH_DIR,
+  DEFAULT_PDF_STORAGE_DIR,
+} from './configuration';
 
 // `configuration` es una factory (`() => ({...})`) que lee `process.env` en
 // el momento en que se invoca, no al importar el módulo — no hace falta
@@ -99,31 +102,30 @@ describe('configuration — catalog (spec 20)', () => {
 
   beforeEach(() => {
     process.env = { ...ORIGINAL_ENV };
-    delete process.env.GITHUB_CATALOG_TOKEN;
-    delete process.env.CATALOG_REPO;
-    delete process.env.CATALOG_PATH;
+    delete process.env.CATALOG_PUBLISH_DIR;
   });
 
   afterAll(() => {
     process.env = ORIGINAL_ENV;
   });
 
-  it('sin variables: token vacío y repo/ruta por defecto', () => {
+  it('sin variable (o vacía): carpeta de dev dentro de storage/', () => {
     expect(configuration().catalog).toEqual({
-      githubToken: '',
-      repo: 'inferiore/luxuryhorizon',
-      path: 'website/catalogo.json',
+      publishDir: DEFAULT_CATALOG_PUBLISH_DIR,
     });
+    expect(DEFAULT_CATALOG_PUBLISH_DIR).toBe(
+      resolve(process.cwd(), 'storage', 'catalogo-publicado'),
+    );
+    process.env.CATALOG_PUBLISH_DIR = '';
+    expect(configuration().catalog.publishDir).toBe(
+      DEFAULT_CATALOG_PUBLISH_DIR,
+    );
   });
 
-  it('lee GITHUB_CATALOG_TOKEN, CATALOG_REPO y CATALOG_PATH (vacías = default)', () => {
-    process.env.GITHUB_CATALOG_TOKEN = 'tok';
-    process.env.CATALOG_REPO = 'otro/repo';
-    process.env.CATALOG_PATH = '';
+  it('lee CATALOG_PUBLISH_DIR', () => {
+    process.env.CATALOG_PUBLISH_DIR = '/app/catalogo-publicado';
     expect(configuration().catalog).toEqual({
-      githubToken: 'tok',
-      repo: 'otro/repo',
-      path: 'website/catalogo.json',
+      publishDir: '/app/catalogo-publicado',
     });
   });
 });

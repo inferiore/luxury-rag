@@ -78,18 +78,12 @@ jobs:
           BOLD_MAX_AMOUNT_COP: ${{ secrets.BOLD_MAX_AMOUNT_COP }}
           # Spec 17: llave secreta de Bold para la firma del webhook.
           BOLD_WEBHOOK_SECRET: ${{ secrets.BOLD_WEBHOOK_SECRET }}
-          # Spec 20: token fine-grained (Contents read/write solo sobre el
-          # repo del sitio) para "Publicar catálogo en el sitio". Repo y ruta
-          # son opcionales (defaults en docker-compose.yml).
-          GITHUB_CATALOG_TOKEN: ${{ secrets.GITHUB_CATALOG_TOKEN }}
-          CATALOG_REPO: ${{ secrets.CATALOG_REPO }}
-          CATALOG_PATH: ${{ secrets.CATALOG_PATH }}
           IMAGE_DIGEST: ${{ needs.build-and-push.outputs.digest }}
         with:
           host: ${{ secrets.RAG_SSH_HOST }}
           username: ${{ secrets.RAG_SSH_USER }}
           key: ${{ secrets.RAG_DEPLOY_SSH_KEY }}
-          envs: POSTGRES_HOST,POSTGRES_PORT,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,RESEND_API_KEY,QUOTES_EMAIL_FROM,QUOTES_EMAIL_REPLY_TO,QUOTES_EMAIL_BCC,PDF_STORAGE_DIR,BOLD_MAX_AMOUNT_COP,BOLD_WEBHOOK_SECRET,GITHUB_CATALOG_TOKEN,CATALOG_REPO,CATALOG_PATH,IMAGE_DIGEST
+          envs: POSTGRES_HOST,POSTGRES_PORT,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,RESEND_API_KEY,QUOTES_EMAIL_FROM,QUOTES_EMAIL_REPLY_TO,QUOTES_EMAIL_BCC,PDF_STORAGE_DIR,BOLD_MAX_AMOUNT_COP,BOLD_WEBHOOK_SECRET,IMAGE_DIGEST
           # El script espera el candado compartido con el deploy del sitio
           # (hasta 20 min) además del pull y la verificación.
           command_timeout: 30m
@@ -107,7 +101,7 @@ jobs:
             git pull
             # Escribe en .env cada secret definido (reemplaza la línea si existe).
             touch .env && chmod 600 .env
-            for k in POSTGRES_HOST POSTGRES_PORT POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB RESEND_API_KEY QUOTES_EMAIL_FROM QUOTES_EMAIL_REPLY_TO QUOTES_EMAIL_BCC PDF_STORAGE_DIR BOLD_MAX_AMOUNT_COP BOLD_WEBHOOK_SECRET GITHUB_CATALOG_TOKEN CATALOG_REPO CATALOG_PATH; do
+            for k in POSTGRES_HOST POSTGRES_PORT POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB RESEND_API_KEY QUOTES_EMAIL_FROM QUOTES_EMAIL_REPLY_TO QUOTES_EMAIL_BCC PDF_STORAGE_DIR BOLD_MAX_AMOUNT_COP BOLD_WEBHOOK_SECRET; do
               v=$(printenv "$k" || true)
               [ -z "$v" ] && continue
               # docker compose interpola $ dentro de .env: se escapa como $$

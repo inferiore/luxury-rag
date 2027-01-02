@@ -90,14 +90,10 @@ export const envValidationSchema = Joi.object({
   // (opcional: sin ella POST /webhooks/bold rechaza todo con 401).
   BOLD_WEBHOOK_SECRET: Joi.string().allow('').optional(),
 
-  // --- Spec 20: publicar el catálogo en el repo del sitio (opcional: sin
-  // GITHUB_CATALOG_TOKEN el botón queda deshabilitado y el endpoint responde 503) ---
-  GITHUB_CATALOG_TOKEN: Joi.string().allow('').optional(),
-  CATALOG_REPO: Joi.string()
-    .pattern(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)
-    .allow('')
-    .optional(),
-  CATALOG_PATH: Joi.string().allow('').optional(),
+  // --- Spec 20: carpeta compartida con el sitio donde se publica
+  // catalogo.json (opcional: default rag/storage/catalogo-publicado). Si no
+  // existe o no se puede escribir, el botón se deshabilita y POST responde 503.
+  CATALOG_PUBLISH_DIR: Joi.string().allow('').optional(),
 
   // --- Email de cotizaciones vía Resend (spec 12, opcional: sin
   // RESEND_API_KEY el endpoint de envío responde 503 y el resto funciona) ---
