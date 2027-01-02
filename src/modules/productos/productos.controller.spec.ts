@@ -4,6 +4,7 @@ import { IS_PUBLIC_KEY } from '../auth/decorators/public.decorator';
 import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { ProductosController } from './productos.controller';
 import { ProductosService } from './productos.service';
+import { CatalogoService } from './catalogo/catalogo.service';
 
 describe('ProductosController', () => {
   let controller: ProductosController;
@@ -13,8 +14,22 @@ describe('ProductosController', () => {
       'search' | 'findById' | 'update' | 'list' | 'destinos' | 'create'
     >
   >;
+  let catalogo: jest.Mocked<
+    Pick<CatalogoService, 'generar' | 'estado' | 'publicar'>
+  >;
 
   beforeEach(() => {
+    catalogo = {
+      generar: jest.fn().mockResolvedValue({ meta: {}, destinations: [] }),
+      estado: jest.fn().mockReturnValue({
+        configurado: false,
+        repo: 'inferiore/luxuryhorizon',
+        path: 'website/catalogo.json',
+      }),
+      publicar: jest
+        .fn()
+        .mockResolvedValue({ estado: 'sin-cambios', productos: 28 }),
+    };
     service = {
       search: jest.fn().mockResolvedValue([]),
       findById: jest.fn().mockResolvedValue({ id: 'p1' }),
@@ -25,6 +40,7 @@ describe('ProductosController', () => {
     };
     controller = new ProductosController(
       service as unknown as ProductosService,
+      catalogo as unknown as CatalogoService,
     );
   });
 
@@ -57,11 +73,43 @@ describe('ProductosController', () => {
       'findOne',
       'create',
       'update',
+      'catalogo',
+      'catalogoEstado',
+      'publicarCatalogo',
     ] as const) {
       const handler = ProductosController.prototype[name];
       expect(reflector.get(IS_PUBLIC_KEY, handler)).toBeUndefined();
       expect(reflector.get(ALLOW_API_KEY, handler)).toBeUndefined();
     }
+  });
+
+  it('spec 20: catálogo, estado y publicar son solo admin', () => {
+    const reflector = new Reflector();
+    const proto = ProductosController.prototype;
+    expect(reflector.get(ROLES_KEY, proto.catalogo)).toEqual(['admin']);
+    expect(reflector.get(ROLES_KEY, proto.catalogoEstado)).toEqual(['admin']);
+    expect(reflector.get(ROLES_KEY, proto.publicarCatalogo)).toEqual(['admin']);
+    const names = Object.getOwnPropertyNames(proto);
+    for (const name of ['catalogo', 'catalogoEstado', 'publicarCatalogo']) {
+      expect(names.indexOf(name)).toBeLessThan(names.indexOf('findOne'));
+    }
+  });
+
+  it('spec 20: delega en CatalogoService', async () => {
+    await expect(controller.catalogo()).resolves.toEqual({
+      meta: {},
+      destinations: [],
+    });
+    expect(controller.catalogoEstado()).toEqual({
+      configurado: false,
+      repo: 'inferiore/luxuryhorizon',
+      path: 'website/catalogo.json',
+    });
+    await expect(controller.publicarCatalogo()).resolves.toEqual({
+      estado: 'sin-cambios',
+      productos: 28,
+    });
+    expect(catalogo.publicar).toHaveBeenCalledTimes(1);
   });
 
   it('las rutas fijas se declaran antes de :id', () => {

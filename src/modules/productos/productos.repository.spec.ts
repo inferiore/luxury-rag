@@ -58,6 +58,12 @@ describe('ProductosRepository', () => {
     });
   });
 
+  it('findActivos trae solo los activos (spec 20)', async () => {
+    typeorm.find.mockResolvedValue([{ id: 'a' }]);
+    await expect(repository.findActivos()).resolves.toEqual([{ id: 'a' }]);
+    expect(typeorm.find).toHaveBeenCalledWith({ where: { activo: true } });
+  });
+
   it('findById busca por id', async () => {
     await repository.findById('a');
     expect(typeorm.findOne).toHaveBeenCalledWith({ where: { id: 'a' } });

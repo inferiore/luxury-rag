@@ -57,6 +57,10 @@ services:
       QUOTES_EMAIL_FROM: ${QUOTES_EMAIL_FROM:-}
       QUOTES_EMAIL_REPLY_TO: ${QUOTES_EMAIL_REPLY_TO:-}
       QUOTES_EMAIL_BCC: ${QUOTES_EMAIL_BCC:-}
+      # Spec 20: publicar website/catalogo.json en el repo del sitio.
+      GITHUB_CATALOG_TOKEN: ${GITHUB_CATALOG_TOKEN:-}
+      CATALOG_REPO: ${CATALOG_REPO:-inferiore/luxuryhorizon}
+      CATALOG_PATH: ${CATALOG_PATH:-website/catalogo.json}
       # Spec 12: PDFs de cotizaciones; vive en el volumen rag_pdfs para
       # sobrevivir a cada `docker compose up -d` del deploy.
       PDF_STORAGE_DIR: ${PDF_STORAGE_DIR:-/app/storage/cotizaciones}

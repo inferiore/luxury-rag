@@ -3,6 +3,7 @@ import type {
   ProductoDto,
   UpdateProductoPayload,
 } from './cotizaciones-types';
+import { API_BASE_URL } from './config';
 import { apiRequest, withSearch } from './http';
 import type { PaginatedResponse } from './types';
 
@@ -77,4 +78,40 @@ export function updateProducto(
     body: payload,
     errorLabel: 'actualizar el tour',
   });
+}
+
+/** Spec 20: estado de la publicación del catálogo en el sitio. */
+export interface CatalogoEstadoDto {
+  /** false → falta GITHUB_CATALOG_TOKEN en el servidor. */
+  configurado: boolean;
+  repo: string;
+  path: string;
+}
+
+export interface CatalogoPublicadoDto {
+  estado: 'publicado' | 'sin-cambios';
+  repo: string;
+  path: string;
+  commitUrl?: string;
+  productos: number;
+}
+
+/** GET /productos/catalogo/estado (admin) */
+export function getCatalogoEstado(): Promise<CatalogoEstadoDto> {
+  return apiRequest<CatalogoEstadoDto>('/productos/catalogo/estado', {
+    errorLabel: 'consultar la publicación del catálogo',
+  });
+}
+
+/** POST /productos/catalogo/publicar (admin): commit de catalogo.json si cambió. */
+export function publicarCatalogo(): Promise<CatalogoPublicadoDto> {
+  return apiRequest<CatalogoPublicadoDto>('/productos/catalogo/publicar', {
+    method: 'POST',
+    errorLabel: 'publicar el catálogo',
+  });
+}
+
+/** URL de la vista previa del catálogo (GET /productos/catalogo.json, admin, con cookie). */
+export function catalogoJsonUrl(): string {
+  return `${API_BASE_URL}/productos/catalogo.json`;
 }

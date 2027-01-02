@@ -3,6 +3,7 @@ import type {
   ProductoDto,
   UpdateProductoPayload,
 } from '../api/cotizaciones-types';
+import type { CatalogoEstadoDto, CatalogoPublicadoDto } from '../api/productos';
 
 /** Opción de precio en el formulario (los montos se editan como texto). */
 export interface PriceOptionForm {
@@ -264,4 +265,24 @@ export function moverItem<T>(lista: T[], index: number, delta: -1 | 1): T[] {
 /** Primera imagen del tour (miniatura del listado) o null. */
 export function primeraImagen(producto: ProductoDto): string | null {
   return producto.metadata?.images?.find((u) => u.trim()) ?? null;
+}
+
+/** Spec 20: texto del resultado de "Publicar catálogo en el sitio". */
+export function mensajePublicacion(r: Pick<CatalogoPublicadoDto, 'estado' | 'productos'>): string {
+  const tours = `${r.productos} ${r.productos === 1 ? 'tour' : 'tours'}`;
+  return r.estado === 'publicado'
+    ? `Catálogo publicado en el sitio (${tours}). La web se actualiza en su próximo despliegue, en unos minutos.`
+    : `El catálogo del sitio ya está al día (${tours}): no había cambios que publicar.`;
+}
+
+/**
+ * Spec 20: por qué el botón de publicar está deshabilitado (null = habilitado).
+ * `estado` undefined mientras carga.
+ */
+export function motivoSinPublicar(estado: CatalogoEstadoDto | undefined): string | null {
+  if (!estado) return 'Consultando la configuración…';
+  if (!estado.configurado) {
+    return 'Falta configurar GITHUB_CATALOG_TOKEN en el servidor (token de GitHub con permiso para escribir el catálogo del sitio).';
+  }
+  return null;
 }

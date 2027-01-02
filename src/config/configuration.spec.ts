@@ -93,3 +93,37 @@ describe('configuration — boldPayments.webhookSecret (spec 17)', () => {
     expect(configuration().boldPayments.webhookSecret).toBe('llave-de-prueba');
   });
 });
+
+describe('configuration — catalog (spec 20)', () => {
+  const ORIGINAL_ENV = process.env;
+
+  beforeEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+    delete process.env.GITHUB_CATALOG_TOKEN;
+    delete process.env.CATALOG_REPO;
+    delete process.env.CATALOG_PATH;
+  });
+
+  afterAll(() => {
+    process.env = ORIGINAL_ENV;
+  });
+
+  it('sin variables: token vacío y repo/ruta por defecto', () => {
+    expect(configuration().catalog).toEqual({
+      githubToken: '',
+      repo: 'inferiore/luxuryhorizon',
+      path: 'website/catalogo.json',
+    });
+  });
+
+  it('lee GITHUB_CATALOG_TOKEN, CATALOG_REPO y CATALOG_PATH (vacías = default)', () => {
+    process.env.GITHUB_CATALOG_TOKEN = 'tok';
+    process.env.CATALOG_REPO = 'otro/repo';
+    process.env.CATALOG_PATH = '';
+    expect(configuration().catalog).toEqual({
+      githubToken: 'tok',
+      repo: 'otro/repo',
+      path: 'website/catalogo.json',
+    });
+  });
+});

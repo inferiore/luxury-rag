@@ -98,6 +98,11 @@ export class ProductosRepository {
     return rows.map((r) => r.slug);
   }
 
+  /** Spec 20: tours activos para el catálogo público del sitio. */
+  async findActivos(): Promise<Producto[]> {
+    return this.repository.find({ where: { activo: true } });
+  }
+
   async findById(id: string): Promise<Producto | null> {
     return this.repository.findOne({ where: { id } });
   }

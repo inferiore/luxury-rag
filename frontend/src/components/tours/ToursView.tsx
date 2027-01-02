@@ -1,10 +1,17 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { ProductoDto } from '../../api/cotizaciones-types';
-import { listDestinos, listProductosAdmin, updateProducto } from '../../api/productos';
+import {
+  catalogoJsonUrl,
+  getCatalogoEstado,
+  listDestinos,
+  listProductosAdmin,
+  publicarCatalogo,
+  updateProducto,
+} from '../../api/productos';
 import { ApiError } from '../../api/types';
 import { formatMoney } from '../../lib/cotizacion';
-import { primeraImagen, textoHorario } from '../../lib/tours';
+import { mensajePublicacion, motivoSinPublicar, primeraImagen, textoHorario } from '../../lib/tours';
 import { isAdmin, useAuthStore } from '../../store/authStore';
 import { TourForm } from './TourForm';
 
@@ -87,6 +94,27 @@ export function ToursView() {
     },
   });
 
+  // Spec 20: publicar el catálogo del sitio (website/catalogo.json) desde los tours activos.
+  const catalogoEstado = useQuery({
+    queryKey: ['productos', 'catalogo', 'estado'],
+    queryFn: getCatalogoEstado,
+    enabled: admin,
+    staleTime: 5 * 60_000,
+  });
+  const publicar = useMutation({
+    mutationFn: publicarCatalogo,
+    onSuccess: (r) => setAviso(mensajePublicacion(r)),
+  });
+  const motivoPublicar = motivoSinPublicar(catalogoEstado.data);
+
+  function confirmarPublicacion() {
+    setAviso(null);
+    const pregunta =
+      '¿Publicar el catálogo en el sitio web? Se generará website/catalogo.json con los tours ACTIVOS ' +
+      '(sin netos ni operadores) y las páginas de Cartagena y Medellín se actualizarán en el próximo despliegue del sitio.';
+    if (window.confirm(pregunta)) publicar.mutate();
+  }
+
   const data = query.data;
   const items = data?.items ?? [];
   const totalPages = Math.max(data?.totalPages ?? 1, 1);
@@ -134,11 +162,28 @@ export function ToursView() {
             {data && <span className="badge badge-info">{data.total}</span>}
           </h2>
           {admin && (
-            <button type="button" onClick={() => abrir('nuevo')}>
-              Nuevo tour
-            </button>
+            <div className="tours-acciones">
+              <a className="link-button" href={catalogoJsonUrl()} target="_blank" rel="noopener noreferrer">
+                Ver JSON del catálogo
+              </a>
+              <button
+                type="button"
+                className="secondary"
+                onClick={confirmarPublicacion}
+                disabled={Boolean(motivoPublicar) || publicar.isPending}
+                title={motivoPublicar ?? 'Actualiza website/catalogo.json en el repo del sitio'}
+              >
+                {publicar.isPending ? 'Publicando…' : 'Publicar catálogo en el sitio'}
+              </button>
+              <button type="button" onClick={() => abrir('nuevo')}>
+                Nuevo tour
+              </button>
+            </div>
           )}
         </div>
+        {admin && catalogoEstado.data && motivoPublicar && (
+          <p className="panel-hint">{motivoPublicar}</p>
+        )}
         {!admin && (
           <p className="panel-hint">Consulta de tours. Solo un administrador puede crearlos o editarlos.</p>
         )}
@@ -206,6 +251,11 @@ export function ToursView() {
         {aviso && (
           <p className="status status-success" role="status">
             {aviso}
+          </p>
+        )}
+        {publicar.isError && (
+          <p className="status status-error" role="alert">
+            {publicar.error instanceof ApiError ? publicar.error.message : 'No se pudo publicar el catálogo.'}
           </p>
         )}
         {toggle.isError && (

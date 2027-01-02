@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -18,6 +19,12 @@ import {
 } from './dto/producto.dto';
 import { Producto } from './entities/producto.entity';
 import { ProductosService } from './productos.service';
+import type { Catalog } from '../../database/seeds/catalogo.types';
+import type {
+  CatalogoEstado,
+  CatalogoPublicado,
+} from './catalogo/catalogo.service';
+import { CatalogoService } from './catalogo/catalogo.service';
 
 /**
  * Tours/productos (spec 12 y 15). Leer: cualquier usuario con sesión.
@@ -26,7 +33,10 @@ import { ProductosService } from './productos.service';
  */
 @Controller('productos')
 export class ProductosController {
-  constructor(private readonly productosService: ProductosService) {}
+  constructor(
+    private readonly productosService: ProductosService,
+    private readonly catalogoService: CatalogoService,
+  ) {}
 
   /** Buscador de Cotizaciones: solo activos, máx. 20. */
   @Get()
@@ -43,6 +53,28 @@ export class ProductosController {
   @Get('destinos')
   destinos(): Promise<string[]> {
     return this.productosService.destinos();
+  }
+
+  /** Spec 20: vista previa / descarga del catálogo público (solo tours activos). */
+  @Get('catalogo.json')
+  @Roles('admin')
+  catalogo(): Promise<Catalog> {
+    return this.catalogoService.generar();
+  }
+
+  /** Spec 20: ¿está configurada la publicación (GITHUB_CATALOG_TOKEN)? */
+  @Get('catalogo/estado')
+  @Roles('admin')
+  catalogoEstado(): CatalogoEstado {
+    return this.catalogoService.estado();
+  }
+
+  /** Spec 20: commit de website/catalogo.json en el repo del sitio si cambió. */
+  @Post('catalogo/publicar')
+  @Roles('admin')
+  @HttpCode(200)
+  publicarCatalogo(): Promise<CatalogoPublicado> {
+    return this.catalogoService.publicar();
   }
 
   @Get(':id')

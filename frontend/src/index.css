@@ -343,6 +343,15 @@ button.secondary:hover:not(:disabled) {
   gap: 10px;
 }
 
+/* Spec 20: acciones del administrador de tours (catálogo + nuevo tour). */
+.tours-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .field-label {
   display: flex;
   flex-direction: column;

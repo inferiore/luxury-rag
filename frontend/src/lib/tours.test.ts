@@ -14,6 +14,8 @@ import {
   tourPayload,
   validarTourForm,
   type TourForm,
+  mensajePublicacion,
+  motivoSinPublicar,
 } from './tours';
 
 const producto: ProductoDto = {
@@ -292,5 +294,22 @@ describe('operador del tour (spec 19)', () => {
     expect(tourPayload(form).proveedorId).toBe('op1');
     expect(tourFormInicial().proveedorId).toBe('');
     expect(tourPayload({ ...form, proveedorId: '' }).proveedorId).toBeNull();
+  });
+});
+
+describe('catálogo del sitio (spec 20)', () => {
+  it('mensajePublicacion según el estado', () => {
+    expect(mensajePublicacion({ estado: 'publicado', productos: 28 })).toBe(
+      'Catálogo publicado en el sitio (28 tours). La web se actualiza en su próximo despliegue, en unos minutos.',
+    );
+    expect(mensajePublicacion({ estado: 'sin-cambios', productos: 1 })).toBe(
+      'El catálogo del sitio ya está al día (1 tour): no había cambios que publicar.',
+    );
+  });
+
+  it('motivoSinPublicar: cargando, sin token y habilitado', () => {
+    expect(motivoSinPublicar(undefined)).toBe('Consultando la configuración…');
+    expect(motivoSinPublicar({ configurado: false, repo: 'r/s', path: 'p' })).toMatch(/GITHUB_CATALOG_TOKEN/);
+    expect(motivoSinPublicar({ configurado: true, repo: 'r/s', path: 'p' })).toBeNull();
   });
 });

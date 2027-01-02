@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchCall, installFetch, jsonResponse } from '../test/mocks';
 import { API_BASE_URL } from './config';
 import {
+  catalogoJsonUrl,
   createProducto,
+  getCatalogoEstado,
+  publicarCatalogo,
   listDestinos,
   listProductosAdmin,
   updateProducto,
@@ -89,5 +92,42 @@ describe('api/productos — administrador de tours', () => {
     await expect(updateProducto('p1', { activo: true })).rejects.toThrow(
       'Error 403 al actualizar el tour.',
     );
+  });
+});
+
+describe('api/productos — catálogo del sitio (spec 20)', () => {
+  it('getCatalogoEstado hace GET con cookie', async () => {
+    const estado = { configurado: false, repo: 'inferiore/luxuryhorizon', path: 'website/catalogo.json' };
+    fetchMock.mockResolvedValueOnce(jsonResponse(estado));
+    await expect(getCatalogoEstado()).resolves.toEqual(estado);
+    expect(lastCall()).toMatchObject({
+      path: '/productos/catalogo/estado',
+      method: 'GET',
+      credentials: 'include',
+    });
+  });
+
+  it('publicarCatalogo hace POST sin cuerpo y devuelve el resultado', async () => {
+    const r = { estado: 'publicado', repo: 'r/s', path: 'p', productos: 28 };
+    fetchMock.mockResolvedValueOnce(jsonResponse(r));
+    await expect(publicarCatalogo()).resolves.toEqual(r);
+    expect(lastCall()).toMatchObject({
+      path: '/productos/catalogo/publicar',
+      method: 'POST',
+      body: undefined,
+    });
+  });
+
+  it('publicarCatalogo propaga el mensaje del backend (503 sin token)', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ message: 'La publicación del catálogo no está configurada: define GITHUB_CATALOG_TOKEN' }, 503),
+    );
+    await expect(publicarCatalogo()).rejects.toThrow(/GITHUB_CATALOG_TOKEN/);
+    fetchMock.mockResolvedValueOnce(jsonResponse({}, 502));
+    await expect(publicarCatalogo()).rejects.toThrow('Error 502 al publicar el catálogo.');
+  });
+
+  it('catalogoJsonUrl apunta a la vista previa', () => {
+    expect(catalogoJsonUrl()).toBe(`${API_BASE_URL}/productos/catalogo.json`);
   });
 });

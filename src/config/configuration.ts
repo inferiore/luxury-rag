@@ -82,6 +82,12 @@ export default () => {
       replyTo: process.env.QUOTES_EMAIL_REPLY_TO ?? '',
       bcc: process.env.QUOTES_EMAIL_BCC ?? '',
     },
+    // Spec 20: publicación de website/catalogo.json en el repo del sitio.
+    catalog: {
+      githubToken: process.env.GITHUB_CATALOG_TOKEN ?? '',
+      repo: process.env.CATALOG_REPO || 'inferiore/luxuryhorizon',
+      path: process.env.CATALOG_PATH || 'website/catalogo.json',
+    },
     // Spec 12: PDFs de cotizaciones persistidos en disco (volumen Docker).
     pdf: {
       storageDir: process.env.PDF_STORAGE_DIR || DEFAULT_PDF_STORAGE_DIR,
