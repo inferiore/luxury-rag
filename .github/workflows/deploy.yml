@@ -20,6 +20,10 @@ jobs:
   build-and-push:
     needs: test
     runs-on: ubuntu-latest
+    outputs:
+      # Digest de la imagen publicada: el deploy comprueba que la VM corre
+      # exactamente esta imagen y no una anterior.
+      digest: ${{ steps.build.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -31,7 +35,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - id: build
+        uses: docker/build-push-action@v6
         with:
           context: .
           push: true
@@ -45,6 +50,11 @@ jobs:
   deploy:
     needs: build-and-push
     runs-on: ubuntu-latest
+    # Dos pushes seguidos no despliegan a la vez: el segundo espera a que
+    # termine el primero (no se cancela el que está en curso).
+    concurrency:
+      group: deploy-produccion
+      cancel-in-progress: false
     steps:
       - name: Desplegar en servidor
         uses: appleboy/ssh-action@v1.0.3
@@ -74,13 +84,27 @@ jobs:
           GITHUB_CATALOG_TOKEN: ${{ secrets.GITHUB_CATALOG_TOKEN }}
           CATALOG_REPO: ${{ secrets.CATALOG_REPO }}
           CATALOG_PATH: ${{ secrets.CATALOG_PATH }}
+          IMAGE_DIGEST: ${{ needs.build-and-push.outputs.digest }}
         with:
           host: ${{ secrets.RAG_SSH_HOST }}
           username: ${{ secrets.RAG_SSH_USER }}
           key: ${{ secrets.RAG_DEPLOY_SSH_KEY }}
-          envs: POSTGRES_HOST,POSTGRES_PORT,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,RESEND_API_KEY,QUOTES_EMAIL_FROM,QUOTES_EMAIL_REPLY_TO,QUOTES_EMAIL_BCC,PDF_STORAGE_DIR,BOLD_MAX_AMOUNT_COP,BOLD_WEBHOOK_SECRET,GITHUB_CATALOG_TOKEN,CATALOG_REPO,CATALOG_PATH
+          envs: POSTGRES_HOST,POSTGRES_PORT,POSTGRES_USER,POSTGRES_PASSWORD,POSTGRES_DB,RESEND_API_KEY,QUOTES_EMAIL_FROM,QUOTES_EMAIL_REPLY_TO,QUOTES_EMAIL_BCC,PDF_STORAGE_DIR,BOLD_MAX_AMOUNT_COP,BOLD_WEBHOOK_SECRET,GITHUB_CATALOG_TOKEN,CATALOG_REPO,CATALOG_PATH,IMAGE_DIGEST
+          # El script espera el candado compartido con el deploy del sitio
+          # (hasta 20 min) además del pull y la verificación.
+          command_timeout: 30m
           script: |
-            cd ${{ secrets.RAG_DEPLOY_PATH }} && git pull
+            # Cualquier comando que falle detiene el script y pone el job en rojo.
+            set -euo pipefail
+            # Candado compartido con el deploy del sitio (repo luxuryhorizon):
+            # ambos despliegan en esta VM y el prune de uno rompía el pull o el
+            # build del otro. Se libera solo al cerrar la sesión SSH.
+            exec 9>/tmp/luxury-deploy.lock
+            echo "Esperando el candado de despliegue de la VM..."
+            flock -w 1200 9 || { echo "No se obtuvo el candado de despliegue en 20 min"; exit 1; }
+            echo "Candado obtenido"
+            cd ${{ secrets.RAG_DEPLOY_PATH }}
+            git pull
             # Escribe en .env cada secret definido (reemplaza la línea si existe).
             touch .env && chmod 600 .env
             for k in POSTGRES_HOST POSTGRES_PORT POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB RESEND_API_KEY QUOTES_EMAIL_FROM QUOTES_EMAIL_REPLY_TO QUOTES_EMAIL_BCC PDF_STORAGE_DIR BOLD_MAX_AMOUNT_COP BOLD_WEBHOOK_SECRET GITHUB_CATALOG_TOKEN CATALOG_REPO CATALOG_PATH; do
@@ -91,7 +115,33 @@ jobs:
               tmp=$(mktemp) && grep -v "^$k=" .env > "$tmp" || true
               printf '%s=%s\n' "$k" "$v" >> "$tmp" && mv "$tmp" .env && chmod 600 .env
             done
-            docker compose pull && docker compose up -d
-            # Libera disco en cada despliegue: imágenes que quedaron sin
-            # etiqueta tras el pull y caché de build. No toca volúmenes.
-            docker image prune -f && docker builder prune -af
+            docker compose pull
+            docker compose up -d
+            # Verificación: la imagen local es la recién publicada y rag-app
+            # corre esa imagen.
+            image=ghcr.io/inferiore/luxury-rag
+            if ! docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$image:latest" | grep -qxF "$image@$IMAGE_DIGEST"; then
+              echo "La imagen local no es la publicada ($IMAGE_DIGEST)"; exit 1
+            fi
+            if [ "$(docker inspect -f '{{.Image}}' rag-app)" != "$(docker image inspect -f '{{.Id}}' "$image:latest")" ]; then
+              echo "rag-app no corre la imagen recién descargada"; exit 1
+            fi
+            # Espera hasta 3 min a que rag-app quede healthy (migraciones incluidas).
+            status=""
+            for _ in $(seq 1 36); do
+              status=$(docker inspect -f '{{.State.Health.Status}}' rag-app)
+              [ "$status" = "healthy" ] && break
+              sleep 5
+            done
+            if [ "$status" != "healthy" ]; then
+              echo "rag-app no quedó healthy (estado: $status)"
+              docker logs --tail 40 rag-app
+              exit 1
+            fi
+            docker exec rag-app wget -qO- http://localhost:3000/health
+            echo
+            echo "rag-app healthy con $IMAGE_DIGEST"
+            # Libera disco solo tras un deploy verificado y dentro del candado:
+            # imágenes sin etiqueta y caché de build. No toca volúmenes.
+            docker image prune -f
+            docker builder prune -af
